@@ -1,0 +1,11 @@
+{
+  "policy": {
+    "read_order": "allow",
+    "refund_order": "request approval"
+  },
+  "actions": [
+    "read_order",
+    "refund_order",
+    "delete_order"
+  ]
+}
