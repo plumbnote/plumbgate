@@ -88,7 +88,11 @@ def validate_policy_dict(data: Any) -> list[ValidationIssue]:
         if not isinstance(action, str) or not action:
             issues.append(ValidationIssue(path=f"{prefix}.action", message="'action' must be a non-empty string"))
         else:
-            rule_key = (action, json.dumps(rule.get("match"), sort_keys=True, default=str))
+            try:
+                match_sig = json.dumps(rule.get("match"), sort_keys=True, default=str)
+            except TypeError:
+                match_sig = repr(rule.get("match"))
+            rule_key = (action, match_sig)
             if rule_key in seen_actions:
                 issues.append(ValidationIssue(path=f"{prefix}.action", message=f"duplicate action: {action}"))
             else:
@@ -200,7 +204,11 @@ class Policy:
             action = rule.get("action")
             if not isinstance(action, str) or not action:
                 raise PolicyError(f"{source}: rule {idx}: 'action' must be a non-empty string")
-            rule_key = (action, json.dumps(rule.get("match"), sort_keys=True, default=str))
+            try:
+                match_sig = json.dumps(rule.get("match"), sort_keys=True, default=str)
+            except TypeError:
+                match_sig = repr(rule.get("match"))
+            rule_key = (action, match_sig)
             if rule_key in seen_actions:
                 raise PolicyError(f"{source}: rule {idx}: duplicate action: {action}")
             seen_actions.add(rule_key)
