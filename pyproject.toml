@@ -1,0 +1,13 @@
+[project]
+name = "plumbgate"
+version = "0.1.0"
+description = "An approval policy for agent tool calls"
+readme = "README.md"
+requires-python = ">=3.8"
+
+[project.scripts]
+plumbgate = "plumbgate.cli:main"
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"

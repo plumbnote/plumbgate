@@ -1,0 +1,153 @@
+"""Tests for audit module."""
+from __future__ import annotations
+
+import csv
+import json
+import tempfile
+import unittest
+from io import StringIO
+from pathlib import Path
+
+from plumbgate.audit import AuditLog
+
+
+class TestAuditLog(unittest.TestCase):
+    """Test AuditLog functionality."""
+
+    def setUp(self):
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.audit_path = Path(self.tmpdir.name) / "audit.log"
+        self.audit = AuditLog(self.audit_path)
+
+    def tearDown(self):
+        self.tmpdir.cleanup()
+
+    def test_record_appends_line(self):
+        self.audit.record("test_event", action="foo", decision="allow")
+        with self.audit_path.open() as f:
+            lines = f.readlines()
+        self.assertEqual(len(lines), 1)
+        entry = json.loads(lines[0])
+        self.assertEqual(entry["event"], "test_event")
+        self.assertEqual(entry["action"], "foo")
+        self.assertEqual(entry["decision"], "allow")
+        self.assertIn("ts", entry)
+
+    def test_multiple_records(self):
+        self.audit.record("event1", action="a")
+        self.audit.record("event2", action="b")
+        with self.audit_path.open() as f:
+            lines = f.readlines()
+        self.assertEqual(len(lines), 2)
+
+    def test_export_jsonl(self):
+        self.audit.record("event1", action="a")
+        self.audit.record("event2", action="b")
+        out = StringIO()
+        malformed = self.audit.export(fmt="jsonl", out=out)
+        self.assertEqual(malformed, 0)
+        lines = out.getvalue().strip().split("\n")
+        self.assertEqual(len(lines), 2)
+        for line in lines:
+            json.loads(line)  # Should not raise
+
+    def test_export_json(self):
+        self.audit.record("event1", action="a")
+        self.audit.record("event2", action="b")
+        out = StringIO()
+        malformed = self.audit.export(fmt="json", out=out)
+        self.assertEqual(malformed, 0)
+        data = json.loads(out.getvalue())
+        self.assertIsInstance(data, list)
+        self.assertEqual(len(data), 2)
+
+    def test_export_csv(self):
+        self.audit.record("decision", action="read_order", decision="allow", policy="test", request_id="", reviewer="", outcome="", reason="")
+        self.audit.record("decision", action="refund_order", decision="request_approval", policy="test", request_id="req1", reviewer="", outcome="", reason="")
+        out = StringIO()
+        malformed = self.audit.export(fmt="csv", out=out)
+        self.assertEqual(malformed, 0)
+        lines = out.getvalue().strip().split("\n")
+        self.assertGreaterEqual(len(lines), 3)  # header + 2 rows
+        reader = csv.DictReader(lines)
+        rows = list(reader)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["action"], "read_order")
+        self.assertEqual(rows[1]["action"], "refund_order")
+        # Check fixed columns exist
+        for row in rows:
+            for col in ["ts", "event", "action", "decision", "policy", "request_id", "reviewer", "outcome", "reason", "params"]:
+                self.assertIn(col, row)
+
+    def test_export_csv_params_as_json(self):
+        self.audit.record("decision", action="refund", params={"order_id": "123", "amount": 50})
+        out = StringIO()
+        self.audit.export(fmt="csv", out=out)
+        lines = out.getvalue().strip().split("\n")
+        reader = csv.DictReader(lines)
+        rows = list(reader)
+        params = json.loads(rows[0]["params"])
+        self.assertEqual(params["order_id"], "123")
+        self.assertEqual(params["amount"], 50)
+
+    def test_malformed_line_tolerance(self):
+        # Write a malformed line directly
+        with self.audit_path.open("w") as f:
+            f.write('{"valid": "json"}\n')
+            f.write('not valid json\n')
+            f.write('{"also": "valid"}\n')
+        out = StringIO()
+        malformed = self.audit.export(fmt="json", out=out)
+        self.assertEqual(malformed, 1)
+        data = json.loads(out.getvalue())
+        self.assertEqual(len(data), 2)
+
+    def test_malformed_line_warning_printed(self):
+        with self.audit_path.open("w") as f:
+            f.write('bad line\n')
+        out = StringIO()
+        # Capture stderr
+        import sys
+        old_stderr = sys.stderr
+        sys.stderr = StringIO()
+        try:
+            self.audit.export(fmt="json", out=out)
+            stderr_output = sys.stderr.getvalue()
+        finally:
+            sys.stderr = old_stderr
+        self.assertIn("malformed line", stderr_output)
+
+    def test_empty_file_export(self):
+        out = StringIO()
+        malformed = self.audit.export(fmt="json", out=out)
+        self.assertEqual(malformed, 0)
+        data = json.loads(out.getvalue())
+        self.assertEqual(data, [])
+
+    def test_export_to_file(self):
+        self.audit.record("event1", action="a")
+        out_path = Path(self.tmpdir.name) / "export.json"
+        malformed = self.audit.export(fmt="json", out=out_path)
+        self.assertEqual(malformed, 0)
+        with out_path.open() as f:
+            data = json.load(f)
+        self.assertEqual(len(data), 1)
+
+    def test_invalid_format_raises(self):
+        with self.assertRaises(ValueError) as cm:
+            self.audit.export(fmt="xml")
+        self.assertIn("unknown format", str(cm.exception))
+
+    def test_record_with_various_field_types(self):
+        self.audit.record("complex", num=42, flag=True, none_val=None, nested={"a": 1}, list_val=[1, 2, 3])
+        with self.audit_path.open() as f:
+            entry = json.loads(f.readline())
+        self.assertEqual(entry["num"], 42)
+        self.assertEqual(entry["flag"], True)
+        self.assertIsNone(entry["none_val"])
+        self.assertEqual(entry["nested"], {"a": 1})
+        self.assertEqual(entry["list_val"], [1, 2, 3])
+
+
+if __name__ == "__main__":
+    unittest.main()

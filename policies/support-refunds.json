@@ -1,0 +1,8 @@
+{
+  "name": "support-refunds",
+  "default": "deny",
+  "rules": [
+    {"action": "read_order", "decision": "allow"},
+    {"action": "refund_order", "decision": "request_approval", "reason": "refunds need review"}
+  ]
+}

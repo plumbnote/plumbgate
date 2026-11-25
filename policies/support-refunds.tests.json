@@ -1,0 +1,9 @@
+{
+  "policy": "support-refunds.json",
+  "cases": [
+    {"action": "read_order", "expect": "allow"},
+    {"action": "refund_order", "expect": "request_approval"},
+    {"action": "delete_order", "expect": "deny"},
+    {"action": "nuke", "expect": "deny"}
+  ]
+}
