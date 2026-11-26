@@ -46,7 +46,25 @@ try {
         throw "Expected executable not found at $OutExe"
     }
 
-    Write-Host "[PlumbGate] Build complete: $OutExe"
+    $BundledIcon = Join-Path $Root "dist\PlumbGate\_internal\plumbgate\gui\resources\icon.ico"
+    if (-not (Test-Path $BundledIcon)) {
+        throw "Bundled GUI resource not found at $BundledIcon"
+    }
+
+    Write-Host "[PlumbGate] Smoke-testing PlumbGate.exe --version..."
+    $VerOut = (& $OutExe --version | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0) { throw "PlumbGate.exe --version failed with exit code $LASTEXITCODE" }
+    Write-Host "[PlumbGate] Version output: $VerOut"
+    if ($VerOut -notmatch "1\.0\.0") {
+        throw "Expected '1.0.0' in --version output, got: $VerOut"
+    }
+
+    Write-Host "[PlumbGate] Smoke-testing PlumbGate.exe --selftest (offscreen)..."
+    $env:QT_QPA_PLATFORM = "offscreen"
+    & $OutExe --selftest
+    if ($LASTEXITCODE -ne 0) { throw "PlumbGate.exe --selftest failed with exit code $LASTEXITCODE" }
+
+    Write-Host "[PlumbGate] Build and smoke checks complete: $OutExe"
 }
 finally {
     Pop-Location

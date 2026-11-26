@@ -74,6 +74,11 @@ jobs:
             Write-Error "$exe not found"
             exit 1
           }
+          $bundledIcon = "dist\PlumbGate\_internal\plumbgate\gui\resources\icon.ico"
+          if (!(Test-Path $bundledIcon)) {
+            Write-Error "Bundled icon resource not found at $bundledIcon"
+            exit 1
+          }
           $verOut = & $exe --version | Out-String
           if ($LASTEXITCODE -ne 0) {
             Write-Error "PlumbGate.exe --version failed with exit code $LASTEXITCODE"
