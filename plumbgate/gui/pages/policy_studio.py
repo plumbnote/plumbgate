@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QStyledItemDelegate,
     QComboBox,
@@ -31,14 +31,26 @@ from plumbgate.policy import Policy, PolicyError, ValidationIssue, run_cases, va
 from plumbgate.risk import assess
 
 from plumbgate.gui.context import GuiContext
+from plumbgate.gui.pages.batch_tab import BatchSimulatorTab
 from plumbgate.gui.persist import bind_splitter
+from plumbgate.gui.templates_dialog import TemplateGallery
+from plumbgate.templates import Template, get_template
 from plumbgate.gui.widgets.banner import Banner
+from plumbgate.gui.widgets.empty_state import EmptyState
 from plumbgate.gui.widgets.risk_badge import RiskBadge
 
 _DECISIONS = ("allow", "request_approval", "deny")
 _PASS_COLOR = QColor("#1f7a4d")
 _FAIL_COLOR = QColor("#a33b32")
 _ROW_TONE = Qt.UserRole + 1
+_HISTORY_LIMIT = 200
+
+
+def open_template_gallery(parent) -> Template | None:
+    """Run the gallery dialog. Tests patch this to pick a template without a modal loop."""
+    dialog = TemplateGallery(parent)
+    dialog.exec()
+    return dialog.selected_template
 
 
 def open_file_dialog(parent, title: str, start: str, file_filter: str):
@@ -97,7 +109,11 @@ class PolicyStudioPage(QWidget):
         self._syncing = False
         self._dirty = False
         self._json_invalid = False
+        self._history: list[dict] = []
+        self._hist_index = -1
+        self._last_kind = ""
         self._build()
+        self._install_undo_shortcuts()
         self.new_policy()
 
     def _build(self) -> None:
@@ -117,6 +133,7 @@ class PolicyStudioPage(QWidget):
         self.btn_open = _button("Open", "btnOpen", "Open a policy file (Ctrl+O)")
         self.btn_save = _button("Save", "btnSave", "Save the policy (Ctrl+S)")
         self.btn_save_as = _button("Save As", "btnSaveAs", "Save a copy of the policy")
+        self.btn_templates = _button("Templates…", "btnTemplates", "Start from a ready-made policy")
         self.btn_save.setObjectName("btnSave")
         for button in (self.btn_save,):
             button.setProperty("role", "primary")
@@ -127,6 +144,7 @@ class PolicyStudioPage(QWidget):
         toolbar.addWidget(self.btn_open)
         toolbar.addWidget(self.btn_save)
         toolbar.addWidget(self.btn_save_as)
+        toolbar.addWidget(self.btn_templates)
         toolbar.addWidget(self.policy_picker, 1)
         root.addLayout(toolbar)
 
@@ -146,6 +164,8 @@ class PolicyStudioPage(QWidget):
         self.tabs.setObjectName("editorTabs")
         self.tabs.addTab(self._build_rules_tab(), "Rules")
         self.tabs.addTab(self._build_json_tab(), "JSON")
+        self.batch_tab = BatchSimulatorTab(self._policy_for_batch, self.ctx.policies_dir)
+        self.tabs.addTab(self.batch_tab, "Batch")
         root.addWidget(self.tabs, 3)
 
         bottom = QSplitter()
@@ -160,6 +180,9 @@ class PolicyStudioPage(QWidget):
         self.btn_open.clicked.connect(self.open_file)
         self.btn_save.clicked.connect(self.save)
         self.btn_save_as.clicked.connect(self.save_as)
+        self.btn_templates.clicked.connect(self.browse_templates)
+        self.btn_undo.clicked.connect(self.undo)
+        self.btn_redo.clicked.connect(self.redo)
         self.policy_picker.currentIndexChanged.connect(self._on_picker)
         self.policy_name.textChanged.connect(self._on_rules_changed)
         self.rule_table.itemChanged.connect(self._on_rules_changed)
@@ -189,6 +212,17 @@ class PolicyStudioPage(QWidget):
         filter_row.addWidget(self.studio_search)
         layout.addLayout(filter_row)
 
+        self.empty_rules = EmptyState(
+            "No rules yet",
+            "Unlisted actions are always denied, so an empty policy blocks everything. "
+            "Start from a template, or add your first rule.",
+            object_name="rulesEmpty",
+        )
+        self.empty_rules.add_button("Browse templates…", "btnEmptyTemplates", self.browse_templates, primary=True)
+        self.empty_rules.add_button("Add first rule", "btnEmptyAddRule", self._add_rule_clicked)
+        self.empty_rules.finish()
+        layout.addWidget(self.empty_rules)
+
         self.rule_table = QTableWidget(0, 4)
         self.rule_table.setObjectName("ruleTable")
         self.rule_table.setHorizontalHeaderLabels(["Action", "Decision", "Reason", "Match (JSON)"])
@@ -203,7 +237,9 @@ class PolicyStudioPage(QWidget):
         self.btn_remove_rule = _button("Remove", "btnRemoveRule", "Remove the selected rule")
         self.btn_up = _button("Up", "btnUp", "Move the selected rule up")
         self.btn_down = _button("Down", "btnDown", "Move the selected rule down")
-        for button in (self.btn_add_rule, self.btn_remove_rule, self.btn_up, self.btn_down):
+        self.btn_undo = _button("Undo", "btnUndo", "Undo the last rule edit (Ctrl+Z)")
+        self.btn_redo = _button("Redo", "btnRedo", "Redo (Ctrl+Y)")
+        for button in (self.btn_add_rule, self.btn_remove_rule, self.btn_up, self.btn_down, self.btn_undo, self.btn_redo):
             buttons.addWidget(button)
         buttons.addStretch(1)
         layout.addLayout(buttons)
@@ -310,6 +346,7 @@ class PolicyStudioPage(QWidget):
         self.banner.clear_message()
         self._set_path_label()
         self._reload_picker()
+        self._reset_history()
 
     def open_file(self) -> None:
         start = str(self.ctx.policies_dir())
@@ -368,6 +405,7 @@ class PolicyStudioPage(QWidget):
         self.banner.clear_message()
         self._set_path_label()
         self._reload_picker()
+        self._reset_history()
 
     def policy_dict(self) -> dict:
         if self.tabs.currentWidget() is not None and self.tabs.currentIndex() == 1:
@@ -631,6 +669,7 @@ class PolicyStudioPage(QWidget):
             self._refresh_validation(data if isinstance(data, dict) else {})
         finally:
             self._syncing = False
+        self._update_empty()
 
     def _fill_rules(self, rules: list) -> None:
         self.rule_table.blockSignals(True)
@@ -687,6 +726,9 @@ class PolicyStudioPage(QWidget):
             self._refresh_validation(payload)
         finally:
             self._syncing = False
+        self._update_empty()
+        self._record("name" if self.sender() is self.policy_name else "rules")
+        self.batch_tab.on_policy_changed()
 
     def _on_json_edited(self) -> None:
         if self._syncing:
@@ -710,6 +752,9 @@ class PolicyStudioPage(QWidget):
             self._refresh_validation(data)
         finally:
             self._syncing = False
+        self._update_empty()
+        self._record("json")
+        self.batch_tab.on_policy_changed()
 
     def _refresh_validation(self, data: dict) -> None:
         issues = list(validate_policy_dict(data))
@@ -781,6 +826,110 @@ class PolicyStudioPage(QWidget):
             self._syncing = False
         self.rule_table.selectRow(target)
         self._on_rules_changed()
+
+    # -- templates, empty state, undo/redo -----------------------------------------
+
+    def _policy_for_batch(self) -> Policy:
+        return Policy.from_dict(self.policy_dict(), source="<studio>")
+
+    def _update_empty(self) -> None:
+        self.empty_rules.setVisible(self.rule_table.rowCount() == 0)
+
+    def browse_templates(self) -> None:
+        template = open_template_gallery(self)
+        if template is not None:
+            self.apply_template(template.id)
+
+    def apply_template(self, template_id: str) -> None:
+        """Load a template as an unsaved policy (undoable) and fill the test cases."""
+        template = get_template(template_id)
+        data = template.policy_copy()
+        self._path = None
+        self._json_invalid = False
+        self._apply_dict(data, rewrite_json=True)
+        self.case_table.setRowCount(0)
+        for case in template.cases_copy():
+            self._add_case(case["action"], case.get("params"), case["expect"])
+        self.case_summary.setText("No cases run yet.")
+        self._dirty = True
+        self.banner.show_info(f"Loaded the {template.title} template. Save it to keep it.")
+        self._set_path_label()
+        self._record("template")
+        self.batch_tab.on_policy_changed()
+
+    def _install_undo_shortcuts(self) -> None:
+        self._shortcuts = []
+        for keys, handler in (("Ctrl+Z", self.undo), ("Ctrl+Y", self.redo), ("Ctrl+Shift+Z", self.redo)):
+            shortcut = QShortcut(QKeySequence(keys), self)
+            shortcut.setContext(Qt.WidgetWithChildrenShortcut)
+            shortcut.activated.connect(handler)
+            self._shortcuts.append(shortcut)
+
+    def _reset_history(self) -> None:
+        self._history = [self._dict_from_table()]
+        self._hist_index = 0
+        self._last_kind = ""
+        self._update_undo_buttons()
+
+    def _record(self, kind: str) -> None:
+        """Push the current state. Consecutive keystrokes of one kind collapse to one step."""
+        if not self._history:
+            self._reset_history()
+            return
+        snapshot = self._dict_from_table()
+        if snapshot == self._history[self._hist_index]:
+            return
+        coalesce = kind in ("name", "json") and kind == self._last_kind and self._hist_index > 0
+        del self._history[self._hist_index + 1:]
+        if coalesce:
+            self._history[self._hist_index] = snapshot
+        else:
+            self._history.append(snapshot)
+            if len(self._history) > _HISTORY_LIMIT:
+                del self._history[0]
+            self._hist_index = len(self._history) - 1
+        self._last_kind = kind
+        self._update_undo_buttons()
+
+    def can_undo(self) -> bool:
+        return self._hist_index > 0
+
+    def can_redo(self) -> bool:
+        return 0 <= self._hist_index < len(self._history) - 1
+
+    def undo(self) -> None:
+        if self.can_undo():
+            self._hist_index -= 1
+            self._restore(self._history[self._hist_index])
+
+    def redo(self) -> None:
+        if self.can_redo():
+            self._hist_index += 1
+            self._restore(self._history[self._hist_index])
+
+    def _restore(self, snapshot: dict) -> None:
+        import copy
+
+        data = copy.deepcopy(snapshot)
+        self._json_invalid = False
+        self._last_kind = ""
+        self._syncing = True
+        try:
+            self.policy_name.setText(str(data.get("name") or ""))
+            self._fill_rules(data.get("rules") or [])
+            self.raw_json.setPlainText(json.dumps(data, indent=2))
+            self._refresh_validation(data)
+        finally:
+            self._syncing = False
+        self._dirty = True
+        self._update_empty()
+        self._apply_rule_filter()
+        self._update_undo_buttons()
+        self.batch_tab.on_policy_changed()
+
+    def _update_undo_buttons(self) -> None:
+        self.btn_undo.setEnabled(self.can_undo())
+        self.btn_redo.setEnabled(self.can_redo())
 
     def _add_case(self, action: str = "", params: dict | None = None, expect: str = "deny") -> None:
         row = self.case_table.rowCount()

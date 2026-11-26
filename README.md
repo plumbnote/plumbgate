@@ -96,7 +96,10 @@ Default data directory: `~/.plumbgate` (override with `PLUMBGATE_HOME`). Policie
 | `Ctrl+O` | Open a policy file in Policy Studio |
 | `F5` | Refresh the active page |
 | `Ctrl+F` | Focus search / filter input on the active page |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / redo rule edits in Policy Studio (also `Ctrl+Shift+Z`) |
 | `Ctrl+K` | Command palette: jump to any page, switch theme, export, reload providers |
+| Template gallery | **Templates…** in Policy Studio loads Support Refunds, Infra Guardrails, or Data Export as an unsaved, undoable starting point, with matching test cases |
+| Batch simulator | Policy Studio → **Batch** replays a JSONL tool-call log (`{"action": ..., "params": {...}}` per line; `tool`/`name` and `arguments`/`args` also work) against the policy you are editing, shows allow / request_approval / deny totals per action, and exports CSV. Nothing is executed or audited |
 | Theme toggle | Switch between System, Dark, and Light themes in Settings; optionally follows PlumbCenter's theme |
 | Remembered layout | Window geometry and splitter positions are restored on the next start |
 | Selectable metadata | Request IDs, data directory paths, and About text are mouse-selectable for copy/paste |

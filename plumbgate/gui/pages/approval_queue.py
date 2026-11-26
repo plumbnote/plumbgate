@@ -92,7 +92,10 @@ class ApprovalQueuePage(QWidget):
         self.queue_table.setSelectionMode(QTableWidget.SingleSelection)
         self.queue_table.verticalHeader().setVisible(False)
         self.queue_table.setEditTriggers(QTableWidget.NoEditTriggers)
-        self.empty_state = QLabel("No requests in this view.")
+        self.empty_state = QLabel(
+            "No requests in this view. When an agent calls a tool that your policy marks "
+            "request_approval, it waits here for a reviewer. Try Policy Studio to define one."
+        )
         self.empty_state.setObjectName("emptyState")
         self.empty_state.setWordWrap(True)
         left_layout.addWidget(self.queue_table, 1)
