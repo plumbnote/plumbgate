@@ -119,9 +119,9 @@ def _populate_test_runner(window: MainWindow) -> None:
     """Seed Policy Studio test runner with both PASS and FAIL rows."""
     studio = window.page_policy
     studio.case_table.setRowCount(0)
-    studio._add_case("read_order", "{}", "allow")
-    studio._add_case("refund_order", '{"amount": 250}', "request_approval")
-    studio._add_case("delete_order", "{}", "allow")  # intentional FAIL row for demo clarity
+    studio._add_case("read_order", {}, "allow")
+    studio._add_case("refund_order", {"amount": 250}, "request_approval")
+    studio._add_case("delete_order", {}, "allow")  # intentional FAIL row for demo clarity
     studio.run_cases_clicked()
 
 
