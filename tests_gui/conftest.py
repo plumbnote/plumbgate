@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import gc
 import os
-import sys
 from pathlib import Path
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -53,24 +52,6 @@ def qapp():
     app.processEvents()
     gc.collect()
     app.processEvents()
-
-
-@pytest.hookimpl(trylast=True)
-def pytest_sessionfinish(session, exitstatus):
-    """On Linux, exit before Qt's static destructors run.
-
-    Ubuntu offscreen runs report 25 passed, then PySide 6.12 aborts with
-    "QObject: shared QObject was deleted directly" (exit 139) while CPython
-    is finalizing. Windows already returns pytest's status, and os._exit
-    there races Qt threads.
-    """
-    del session
-    if not sys.platform.startswith("linux"):
-        return
-    code = exitstatus.value if hasattr(exitstatus, "value") else int(exitstatus)
-    sys.stdout.flush()
-    sys.stderr.flush()
-    os._exit(int(code))
 
 
 @pytest.fixture(autouse=True)
