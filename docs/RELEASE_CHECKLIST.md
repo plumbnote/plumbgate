@@ -82,14 +82,23 @@ Use this checklist before tagging `v1.0.0` or publishing a GitHub release. Every
 
 ---
 
-## 5. Security & Privacy Gate
+## 5. Pre-Release Privacy & Secrets Scan
 
+- [ ] **Username & absolute-path leak scan:**
+  - Grep tracked code, docs, scripts, and configs for local usernames and absolute home paths (`C:\Users\`, `/home/`, `/Users/`, `AppData\Local\Temp`):
+    ```sh
+    git grep -in "C:\\Users"
+    git grep -in "/home/"
+    git grep -in "AppData"
+    ```
+  - Visually inspect every screenshot in `assets/screenshots/` and scan PNG bytes/metadata to ensure status bars, policy paths, and data directory labels show neutral paths (e.g., `~/.plumbgate`) with zero local username leaks.
 - [ ] **No secrets or internal files in git history or working tree:**
-  - Verify no API keys, tokens, credentials, or `.team/` files are tracked (`git ls-files .team` returns empty).
+  - Scan for API keys, bearer tokens, private keys, or credentials (`sk-`, `ghp_`, `BEGIN PRIVATE KEY`), and verify `.team/` is untracked (`git ls-files .team` returns empty).
 - [ ] **Read-only provider metadata (`~/.plumbnote/providers.json`):**
   - `plumbgate/providers.py` strips all secret-like keys (`api_key`, `token`, `secret`, `password`, `key`, `credential`, `auth`, `bearer`, `private`).
   - Never accesses OS keyring, Windows Credential Manager, or DPAPI.
   - Missing or corrupt `providers.json` never crashes the GUI (`None configured`).
+  - Confirm no real `providers.json` file or provider credentials exist anywhere in the repo.
 
 ---
 

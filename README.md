@@ -48,25 +48,7 @@ PlumbGate 1.0.0 ships a **native PySide6 desktop app** (Qt 6 — no web UI, no l
 
 ### Screenshots
 
-#### Policy Studio
-| Dark | Light |
-|------|-------|
-| ![Policy Studio — Dark](assets/screenshots/policy_studio_dark.png) | ![Policy Studio — Light](assets/screenshots/policy_studio_light.png) |
-
-#### Approval Queue
-| Dark | Light |
-|------|-------|
-| ![Approval Queue — Dark](assets/screenshots/approval_queue_dark.png) | ![Approval Queue — Light](assets/screenshots/approval_queue_light.png) |
-
-#### Audit Trail
-| Dark | Light |
-|------|-------|
-| ![Audit Trail — Dark](assets/screenshots/audit_trail_dark.png) | ![Audit Trail — Light](assets/screenshots/audit_trail_light.png) |
-
-#### Settings & About
-| Dark | Light |
-|------|-------|
-| ![Settings — Dark](assets/screenshots/settings_dark.png) | ![Settings — Light](assets/screenshots/settings_light.png) |
+> **TODO:** Dark and light screenshots of all four pages (`Policy Studio`, `Approval Queue`, `Audit Trail`, `Settings`) will be generated via `python scripts/capture_screenshots.py` and committed under `assets/screenshots/` once the UI polish pass lands on `main`.
 
 ### Install & launch the desktop app
 

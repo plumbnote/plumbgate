@@ -1,4 +1,4 @@
-"""Generate dark and light screenshots of all four PlumbGate GUI pages."""
+"""Generate privacy-scrubbed dark and light screenshots of all four PlumbGate GUI pages."""
 from __future__ import annotations
 
 import json
@@ -25,6 +25,8 @@ from plumbgate.gui.theme import install_fonts
 
 OUT_DIR = REPO_ROOT / "assets" / "screenshots"
 TARGET_WIDTH = 960
+NEUTRAL_DATA_DIR = "~/.plumbgate"
+NEUTRAL_POLICY_PATH = "~/.plumbgate/policies/support-refunds.json"
 
 
 def _seed(data_dir: Path, providers_path: Path) -> Path:
@@ -37,12 +39,6 @@ def _seed(data_dir: Path, providers_path: Path) -> Path:
                 "action": "refund_order",
                 "decision": "request_approval",
                 "reason": "refunds need human review",
-            },
-            {
-                "action": "refund_eur",
-                "decision": "allow",
-                "reason": "small EUR auto-refund",
-                "match": {"currency": "EUR"},
             },
             {"action": "delete_order", "decision": "deny", "reason": "destructive action"},
         ],
@@ -112,8 +108,26 @@ def _seed(data_dir: Path, providers_path: Path) -> Path:
     return policy_path
 
 
+def _scrub_paths(window: MainWindow) -> None:
+    """Replace machine-specific temp paths with neutral display strings."""
+    window.status_dir.setText(NEUTRAL_DATA_DIR)
+    window.page_settings.data_dir.setText(NEUTRAL_DATA_DIR)
+    window.page_policy.policy_path.setText(NEUTRAL_POLICY_PATH)
+
+
+def _populate_test_runner(window: MainWindow) -> None:
+    """Seed Policy Studio test runner with both PASS and FAIL rows."""
+    studio = window.page_policy
+    studio.case_table.setRowCount(0)
+    studio._add_case("read_order", "{}", "allow")
+    studio._add_case("refund_order", '{"amount": 250}', "request_approval")
+    studio._add_case("delete_order", "{}", "allow")  # intentional FAIL row for demo clarity
+    studio.run_cases_clicked()
+
+
 def _grab(window: MainWindow, out_path: Path) -> None:
-    window.resize(1160, 720)
+    _scrub_paths(window)
+    window.resize(1200, 760)
     window.show()
     QApplication.processEvents()
     QTest.qWait(40)
@@ -123,6 +137,11 @@ def _grab(window: MainWindow, out_path: Path) -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     if not pixmap.save(str(out_path), "PNG", 0):
         raise RuntimeError(f"Failed to save {out_path}")
+    raw = out_path.read_bytes()
+    username = os.environ.get("USERNAME") or os.environ.get("USER") or ""
+    for forbidden in (b"C:\\Users", b"AppData", username.encode("utf-8") if username else b""):
+        if forbidden and forbidden.lower() in raw.lower():
+            raise RuntimeError(f"Privacy check failed: found {forbidden!r} in {out_path}")
 
 
 def main() -> int:
@@ -142,6 +161,7 @@ def main() -> int:
         data_dir = root / "data"
         providers_path = root / "providers.json"
         policy_path = _seed(data_dir, providers_path)
+        os.environ["PLUMBGATE_HOME"] = str(data_dir)
 
         for theme in ("dark", "light"):
             ctx = GuiContext(data_dir=data_dir, providers_path=providers_path)
@@ -151,6 +171,7 @@ def main() -> int:
             window.page_policy.load_path(policy_path)
             window.page_policy.findChild(QLineEdit, "simAction").setText("refund_order")
             window.page_policy.findChild(QPushButton, "btnSimulate").click()
+            _populate_test_runner(window)
 
             for idx, slug in pages:
                 window.show_page(idx)
