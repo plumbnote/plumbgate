@@ -1,0 +1,809 @@
+"""Policy Studio: rule builder, JSON editor, simulator, and test runner."""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (
+    QStyledItemDelegate,
+    QComboBox,
+    QFileDialog,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QPlainTextEdit,
+    QPushButton,
+    QSplitter,
+    QTableWidget,
+    QTableWidgetItem,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from plumbgate.policy import Policy, PolicyError, ValidationIssue, run_cases, validate_policy_dict
+from plumbgate.risk import assess
+
+from plumbgate.gui.context import GuiContext
+from plumbgate.gui.widgets.banner import Banner
+from plumbgate.gui.widgets.risk_badge import RiskBadge
+
+_DECISIONS = ("allow", "request_approval", "deny")
+_PASS_COLOR = QColor("#1f7a4d")
+_FAIL_COLOR = QColor("#a33b32")
+_ROW_TONE = Qt.UserRole + 1
+_RULE_RE = re.compile(r"rules\[(\d+)\]")
+
+
+class ToneDelegate(QStyledItemDelegate):
+    """Paint pass/fail rows even when a stylesheet owns the table background."""
+
+    def paint(self, painter, option, index) -> None:
+        tone = index.data(_ROW_TONE)
+        if tone not in {"pass", "fail"}:
+            super().paint(painter, option, index)
+            return
+        painter.save()
+        painter.fillRect(option.rect, _PASS_COLOR if tone == "pass" else _FAIL_COLOR)
+        painter.setPen(QColor("#ffffff"))
+        text = index.data(Qt.DisplayRole) or ""
+        painter.drawText(
+            option.rect.adjusted(6, 0, -6, 0),
+            Qt.AlignVCenter | Qt.AlignLeft,
+            str(text),
+        )
+        painter.restore()
+
+
+def _button(text: str, object_name: str, tip: str, *, kind: str = "") -> QPushButton:
+    button = QPushButton(text)
+    button.setObjectName(object_name)
+    button.setToolTip(tip)
+    if kind:
+        button.setProperty("kind", kind)
+        if kind == "primary":
+            button.setObjectName(object_name)
+            button.setStyleSheet("")
+            button.setProperty("id", object_name)
+        button.setObjectName(object_name)
+    return button
+
+
+class PolicyStudioPage(QWidget):
+    """Edit a default-deny policy, simulate a call, and run cases."""
+
+    def __init__(self, ctx: GuiContext, parent=None) -> None:
+        super().__init__(parent)
+        self.setObjectName("pagePolicyStudio")
+        self.ctx = ctx
+        self._path: Path | None = None
+        self._syncing = False
+        self._dirty = False
+        self._json_invalid = False
+        self._build()
+        self.new_policy()
+
+    def _build(self) -> None:
+        root = QVBoxLayout(self)
+        root.setContentsMargins(16, 16, 16, 16)
+        root.setSpacing(8)
+
+        title = QLabel("Policy Studio")
+        title.setObjectName("sectionTitle")
+        root.addWidget(title)
+
+        self.banner = Banner()
+        root.addWidget(self.banner)
+
+        toolbar = QHBoxLayout()
+        self.btn_new = _button("New", "btnNew", "Create a policy. Unlisted actions stay deny.")
+        self.btn_open = _button("Open", "btnOpen", "Open a policy file (Ctrl+O)")
+        self.btn_save = _button("Save", "btnSave", "Save the policy (Ctrl+S)")
+        self.btn_save_as = _button("Save As", "btnSaveAs", "Save a copy of the policy")
+        self.btn_save.setObjectName("btnSave")
+        for button in (self.btn_save,):
+            button.setProperty("role", "primary")
+        self.policy_picker = QComboBox()
+        self.policy_picker.setObjectName("policyPicker")
+        self.policy_picker.setToolTip("Policy files in the data directory")
+        toolbar.addWidget(self.btn_new)
+        toolbar.addWidget(self.btn_open)
+        toolbar.addWidget(self.btn_save)
+        toolbar.addWidget(self.btn_save_as)
+        toolbar.addWidget(self.policy_picker, 1)
+        root.addLayout(toolbar)
+
+        name_row = QHBoxLayout()
+        name_row.addWidget(QLabel("Name"))
+        self.policy_name = QLineEdit()
+        self.policy_name.setObjectName("policyName")
+        self.policy_name.setPlaceholderText("Policy name")
+        self.policy_path = QLabel("Unsaved policy")
+        self.policy_path.setObjectName("policyPath")
+        self.policy_path.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        name_row.addWidget(self.policy_name, 1)
+        name_row.addWidget(self.policy_path, 2)
+        root.addLayout(name_row)
+
+        self.tabs = QTabWidget()
+        self.tabs.setObjectName("editorTabs")
+        self.tabs.addTab(self._build_rules_tab(), "Rules")
+        self.tabs.addTab(self._build_json_tab(), "JSON")
+        root.addWidget(self.tabs, 3)
+
+        bottom = QSplitter()
+        bottom.addWidget(self._build_simulator())
+        bottom.addWidget(self._build_runner())
+        bottom.setStretchFactor(0, 1)
+        bottom.setStretchFactor(1, 1)
+        root.addWidget(bottom, 2)
+
+        self.btn_new.clicked.connect(self.new_policy)
+        self.btn_open.clicked.connect(self.open_file)
+        self.btn_save.clicked.connect(self.save)
+        self.btn_save_as.clicked.connect(self.save_as)
+        self.policy_picker.currentIndexChanged.connect(self._on_picker)
+        self.policy_name.textChanged.connect(self._on_rules_changed)
+        self.rule_table.itemChanged.connect(self._on_rules_changed)
+        self.raw_json.textChanged.connect(self._on_json_edited)
+        self.studio_search.textChanged.connect(self._apply_rule_filter)
+        self.btn_add_rule.clicked.connect(self._add_rule_clicked)
+        self.btn_remove_rule.clicked.connect(self._remove_rule)
+        self.btn_up.clicked.connect(lambda: self._move_rule(-1))
+        self.btn_down.clicked.connect(lambda: self._move_rule(1))
+        self.validation_list.itemClicked.connect(self._on_issue_clicked)
+        self.btn_simulate.clicked.connect(self.simulate)
+        self.btn_add_case.clicked.connect(lambda: self._add_case())
+        self.btn_remove_case.clicked.connect(self._remove_case)
+        self.btn_run_cases.clicked.connect(self.run_cases_clicked)
+        self.btn_import_cases.clicked.connect(self.import_cases)
+        self.btn_export_cases.clicked.connect(self.export_cases)
+
+    def _build_rules_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 8, 0, 0)
+        filter_row = QHBoxLayout()
+        self.studio_search = QLineEdit()
+        self.studio_search.setObjectName("studioSearch")
+        self.studio_search.setPlaceholderText("Filter rules (Ctrl+F)")
+        self.studio_search.setToolTip("Filter the rule table by action name")
+        filter_row.addWidget(self.studio_search)
+        layout.addLayout(filter_row)
+
+        self.rule_table = QTableWidget(0, 4)
+        self.rule_table.setObjectName("ruleTable")
+        self.rule_table.setHorizontalHeaderLabels(["Action", "Decision", "Reason", "Match (JSON)"])
+        self.rule_table.horizontalHeader().setStretchLastSection(True)
+        self.rule_table.setSelectionBehavior(QTableWidget.SelectRows)
+        self.rule_table.setSelectionMode(QTableWidget.SingleSelection)
+        self.rule_table.verticalHeader().setVisible(False)
+        layout.addWidget(self.rule_table, 1)
+
+        buttons = QHBoxLayout()
+        self.btn_add_rule = _button("Add rule", "btnAddRule", "Add a rule")
+        self.btn_remove_rule = _button("Remove", "btnRemoveRule", "Remove the selected rule")
+        self.btn_up = _button("Up", "btnUp", "Move the selected rule up")
+        self.btn_down = _button("Down", "btnDown", "Move the selected rule down")
+        for button in (self.btn_add_rule, self.btn_remove_rule, self.btn_up, self.btn_down):
+            buttons.addWidget(button)
+        buttons.addStretch(1)
+        layout.addLayout(buttons)
+
+        self.default_row = QLabel("default: deny — unlisted actions")
+        self.default_row.setObjectName("defaultRow")
+        self.default_row.setToolTip("Default-deny is a hard invariant and cannot be edited")
+        layout.addWidget(self.default_row)
+
+        layout.addWidget(QLabel("Validation"))
+        self.validation_list = QListWidget()
+        self.validation_list.setObjectName("validationList")
+        self.validation_list.setToolTip("Click an issue to select the matching rule")
+        self.validation_list.setMaximumHeight(110)
+        layout.addWidget(self.validation_list)
+        return page
+
+    def _build_json_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 8, 0, 0)
+        hint = QLabel("Edits here sync back to the rule table. Invalid JSON is kept and reported.")
+        hint.setObjectName("muted")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        self.raw_json = QPlainTextEdit()
+        self.raw_json.setObjectName("rawJson")
+        self.raw_json.setPlaceholderText('{"name": "untitled", "default": "deny", "rules": []}')
+        layout.addWidget(self.raw_json, 1)
+        return page
+
+    def _build_simulator(self) -> QGroupBox:
+        box = QGroupBox("Simulator")
+        layout = QVBoxLayout(box)
+        self.sim_action = QLineEdit()
+        self.sim_action.setObjectName("simAction")
+        self.sim_action.setPlaceholderText("Action name")
+        self.sim_action.setToolTip("Action to evaluate against the open policy")
+        self.sim_params = QPlainTextEdit()
+        self.sim_params.setObjectName("simParams")
+        self.sim_params.setPlaceholderText('{"amount": 10}')
+        self.sim_params.setPlainText("{}")
+        self.sim_params.setToolTip("Params as a JSON object")
+        self.btn_simulate = _button("Simulate", "btnSimulate", "Evaluate this action immediately")
+        result = QHBoxLayout()
+        self.sim_decision = QLabel("—")
+        self.sim_decision.setObjectName("simDecision")
+        self.sim_rule = QLabel("—")
+        self.sim_rule.setObjectName("simRule")
+        self.sim_risk = RiskBadge(object_name="simRisk")
+        result.addWidget(QLabel("Decision"))
+        result.addWidget(self.sim_decision)
+        result.addWidget(QLabel("Matched"))
+        result.addWidget(self.sim_rule)
+        result.addWidget(QLabel("Risk"))
+        result.addWidget(self.sim_risk)
+        result.addStretch(1)
+        self.sim_reason = QLabel("Run the simulator to see the reason.")
+        self.sim_reason.setObjectName("simReason")
+        self.sim_reason.setWordWrap(True)
+        layout.addWidget(self.sim_action)
+        layout.addWidget(self.sim_params, 1)
+        layout.addWidget(self.btn_simulate)
+        layout.addLayout(result)
+        layout.addWidget(self.sim_reason)
+        return box
+
+    def _build_runner(self) -> QGroupBox:
+        box = QGroupBox("Test runner")
+        layout = QVBoxLayout(box)
+        self.case_table = QTableWidget(0, 4)
+        self.case_table.setObjectName("caseTable")
+        self.case_table.setHorizontalHeaderLabels(["Action", "Params", "Expect", "Result"])
+        self.case_table.horizontalHeader().setStretchLastSection(True)
+        self.case_table.setSelectionBehavior(QTableWidget.SelectRows)
+        self.case_table.verticalHeader().setVisible(False)
+        self.case_table.setItemDelegate(ToneDelegate(self.case_table))
+        layout.addWidget(self.case_table, 1)
+        buttons = QHBoxLayout()
+        self.btn_add_case = _button("Add case", "btnAddCase", "Add a test case")
+        self.btn_remove_case = _button("Remove", "btnRemoveCase", "Remove the selected case")
+        self.btn_run_cases = _button("Run all", "btnRunCases", "Run every case against the open policy")
+        self.btn_import_cases = _button("Import", "btnImportCases", "Import a *.tests.json file")
+        self.btn_export_cases = _button("Export", "btnExportCases", "Export cases as *.tests.json")
+        for button in (
+            self.btn_add_case,
+            self.btn_remove_case,
+            self.btn_run_cases,
+            self.btn_import_cases,
+            self.btn_export_cases,
+        ):
+            buttons.addWidget(button)
+        layout.addLayout(buttons)
+        self.case_summary = QLabel("No cases run yet.")
+        self.case_summary.setObjectName("caseSummary")
+        layout.addWidget(self.case_summary)
+        return box
+
+    def new_policy(self) -> None:
+        self._path = None
+        self._apply_dict({"name": "untitled", "default": "deny", "rules": []}, rewrite_json=True)
+        self._dirty = False
+        self._json_invalid = False
+        self.banner.clear_message()
+        self._set_path_label()
+        self._reload_picker()
+
+    def open_file(self) -> None:
+        start = str(self.ctx.policies_dir())
+        path, _selected = QFileDialog.getOpenFileName(self, "Open policy", start, "JSON (*.json)")
+        if path:
+            self.load_path(Path(path))
+
+    def save(self) -> bool:
+        if self._json_invalid or validate_policy_dict(self.policy_dict()):
+            self._focus_validation()
+            self.banner.show_warning("Fix the validation issues before saving.")
+            return False
+        if self._path is None:
+            return self.save_as()
+        return self._write(self._path)
+
+    def save_as(self) -> bool:
+        if self._json_invalid or validate_policy_dict(self.policy_dict()):
+            self._focus_validation()
+            self.banner.show_warning("Fix the validation issues before saving.")
+            return False
+        suggested = self.ctx.policies_dir() / f"{self.policy_name.text().strip() or 'policy'}.json"
+        path, _selected = QFileDialog.getSaveFileName(
+            self, "Save policy", str(suggested), "JSON (*.json)"
+        )
+        if not path:
+            return False
+        target = Path(path)
+        if target.suffix.lower() != ".json":
+            target = target.with_suffix(".json")
+        return self._write(target)
+
+    def refresh(self) -> None:
+        self._reload_picker()
+        if self._path is not None and self._path.exists() and not self._dirty:
+            self.load_path(self._path)
+
+    def focus_search(self) -> None:
+        self.tabs.setCurrentIndex(0)
+        self.studio_search.setFocus()
+        self.studio_search.selectAll()
+
+    def load_path(self, path: Path) -> None:
+        try:
+            text = path.read_text(encoding="utf-8")
+            data = json.loads(text)
+            policy = Policy.from_dict(data, source=str(path))
+        except (OSError, json.JSONDecodeError, PolicyError) as exc:
+            self.banner.show_warning(f"Could not open {path.name}: {exc}")
+            self._show_issues([ValidationIssue(path="$.", message=str(exc))])
+            return
+        self._path = path
+        self._apply_dict(policy.to_dict(), rewrite_json=True)
+        self._dirty = False
+        self._json_invalid = False
+        self.banner.clear_message()
+        self._set_path_label()
+        self._reload_picker()
+
+    def policy_dict(self) -> dict:
+        if self.tabs.currentWidget() is not None and self.tabs.currentIndex() == 1:
+            try:
+                data = json.loads(self.raw_json.toPlainText())
+            except json.JSONDecodeError:
+                return self._dict_from_table()
+            if isinstance(data, dict):
+                return data
+        return self._dict_from_table()
+
+    def simulate(self) -> None:
+        action = self.sim_action.text().strip()
+        raw = self.sim_params.toPlainText().strip() or "{}"
+        try:
+            params = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            self.sim_decision.setText("—")
+            self.sim_rule.setText("—")
+            self.sim_reason.setText(f"Params are not valid JSON: {exc.msg}")
+            self.sim_risk.set_risk("low", [])
+            return
+        if not isinstance(params, dict):
+            self.sim_decision.setText("—")
+            self.sim_reason.setText("Params must be a JSON object.")
+            return
+        if not action:
+            self.sim_decision.setText("—")
+            self.sim_reason.setText("Action is required.")
+            return
+        try:
+            policy = Policy.from_dict(self.policy_dict(), source="simulator")
+        except PolicyError as exc:
+            self.sim_decision.setText("—")
+            self.sim_rule.setText("—")
+            self.sim_reason.setText(str(exc))
+            return
+        decision = policy.evaluate(action, params)
+        risk = assess(action, params)
+        self.sim_decision.setText(decision.decision)
+        self.sim_reason.setText(decision.reason or "—")
+        if decision.rule_index is None:
+            self.sim_rule.setText("default deny")
+        else:
+            self.sim_rule.setText(f"rule {decision.rule_index}")
+        self.sim_risk.set_risk(risk.level, risk.reasons)
+
+    def run_cases_clicked(self) -> None:
+        raw_cases: list[dict] = []
+        row_errors: dict[int, str] = {}
+        for row in range(self.case_table.rowCount()):
+            action_item = self.case_table.item(row, 0)
+            params_item = self.case_table.item(row, 1)
+            action = action_item.text().strip() if action_item else ""
+            params_text = params_item.text().strip() if params_item else ""
+            combo = self.case_table.cellWidget(row, 2)
+            expect = combo.currentText() if isinstance(combo, QComboBox) else "deny"
+            if not action:
+                row_errors[row] = "missing action"
+                continue
+            params = None
+            if params_text:
+                try:
+                    params = json.loads(params_text)
+                except json.JSONDecodeError:
+                    row_errors[row] = "invalid params JSON"
+                    continue
+                if not isinstance(params, dict):
+                    row_errors[row] = "params must be an object"
+                    continue
+            case = {"action": action, "expect": expect}
+            if params is not None:
+                case["params"] = params
+            raw_cases.append(case)
+            row_errors[row] = ""
+
+        ordered_rows = [row for row in range(self.case_table.rowCount()) if row_errors.get(row) == ""]
+        cases = []
+        for row in ordered_rows:
+            action_item = self.case_table.item(row, 0)
+            params_item = self.case_table.item(row, 1)
+            combo = self.case_table.cellWidget(row, 2)
+            action = action_item.text().strip() if action_item else ""
+            params_text = params_item.text().strip() if params_item else ""
+            expect = combo.currentText() if isinstance(combo, QComboBox) else "deny"
+            case = {"action": action, "expect": expect}
+            if params_text:
+                case["params"] = json.loads(params_text)
+            cases.append(case)
+
+        results = []
+        try:
+            policy = Policy.from_dict(self.policy_dict(), source="test runner")
+            if cases:
+                results = run_cases(policy, cases, source="test runner")
+        except PolicyError as exc:
+            self.case_summary.setText(str(exc))
+            self.banner.show_warning(str(exc))
+            return
+
+        result_by_row = {row: result for row, result in zip(ordered_rows, results)}
+        passed = 0
+        failed = 0
+        for row in range(self.case_table.rowCount()):
+            error = row_errors.get(row) or ""
+            if error:
+                self._paint_result(row, False, error)
+                failed += 1
+                continue
+            result = result_by_row.get(row)
+            if result is None:
+                continue
+            self._paint_result(row, result.passed, "PASS" if result.passed else "FAIL")
+            if result.passed:
+                passed += 1
+            else:
+                failed += 1
+        self.case_summary.setText(f"{passed} passed, {failed} failed")
+        self.banner.clear_message()
+
+    def import_cases(self) -> None:
+        start = str(self.ctx.policies_dir())
+        path, _selected = QFileDialog.getOpenFileName(
+            self, "Import cases", start, "JSON (*.json *.tests.json)"
+        )
+        if not path:
+            return
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            self.banner.show_warning(f"Could not import cases: {exc}")
+            return
+        cases = data.get("cases") if isinstance(data, dict) else None
+        if not isinstance(cases, list):
+            self.banner.show_warning("Test file has no cases list.")
+            return
+        self.case_table.setRowCount(0)
+        for case in cases:
+            if not isinstance(case, dict):
+                continue
+            self._add_case(
+                str(case.get("action") or ""),
+                case.get("params") if isinstance(case.get("params"), dict) else None,
+                str(case.get("expect") or "deny"),
+            )
+        self.case_summary.setText(f"Imported {self.case_table.rowCount()} cases.")
+        self.banner.clear_message()
+
+    def export_cases(self) -> None:
+        suggested = self.ctx.policies_dir() / f"{self._policy_filename()}.tests.json"
+        path, _selected = QFileDialog.getSaveFileName(
+            self, "Export cases", str(suggested), "JSON (*.json *.tests.json)"
+        )
+        if not path:
+            return
+        cases = []
+        for row in range(self.case_table.rowCount()):
+            action_item = self.case_table.item(row, 0)
+            params_item = self.case_table.item(row, 1)
+            combo = self.case_table.cellWidget(row, 2)
+            action = action_item.text().strip() if action_item else ""
+            params_text = params_item.text().strip() if params_item else ""
+            expect = combo.currentText() if isinstance(combo, QComboBox) else "deny"
+            case: dict = {"action": action, "expect": expect}
+            if params_text:
+                try:
+                    params = json.loads(params_text)
+                except json.JSONDecodeError:
+                    self.banner.show_warning(f"Case {row + 1} params are not valid JSON.")
+                    return
+                if params is not None:
+                    case["params"] = params
+            cases.append(case)
+        payload = {"policy": self._policy_filename(), "cases": cases}
+        try:
+            Path(path).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        except OSError as exc:
+            self.banner.show_warning(f"Could not export cases: {exc}")
+            return
+        self.banner.show_info(f"Exported {len(cases)} cases.")
+
+    def _write(self, path: Path) -> bool:
+        try:
+            policy = Policy.from_dict(self.policy_dict(), source=str(path))
+            policy.save(path)
+        except (PolicyError, OSError) as exc:
+            self.banner.show_warning(str(exc))
+            return False
+        self._path = path
+        self._dirty = False
+        self._set_path_label()
+        self._reload_picker()
+        self.banner.show_info(f"Saved {path.name}.")
+        return True
+
+    def _policy_filename(self) -> str:
+        if self._path is not None:
+            return self._path.name
+        name = self.policy_name.text().strip() or "policy"
+        return f"{name}.json"
+
+    def _set_path_label(self) -> None:
+        self.policy_path.setText(str(self._path) if self._path else "Unsaved policy")
+
+    def _reload_picker(self) -> None:
+        self.policy_picker.blockSignals(True)
+        self.policy_picker.clear()
+        self.policy_picker.addItem("Policies in data dir…", "")
+        current = str(self._path) if self._path else ""
+        selected = 0
+        for index, path in enumerate(sorted(self.ctx.policies_dir().glob("*.json")), start=1):
+            self.policy_picker.addItem(path.name, str(path))
+            if str(path) == current:
+                selected = index
+        self.policy_picker.setCurrentIndex(selected)
+        self.policy_picker.blockSignals(False)
+
+    def _on_picker(self) -> None:
+        value = self.policy_picker.currentData()
+        if not value:
+            return
+        path = Path(str(value))
+        if self._path is not None and path == self._path:
+            return
+        self.load_path(path)
+
+    def _dict_from_table(self) -> dict:
+        rules = []
+        for row in range(self.rule_table.rowCount()):
+            action_item = self.rule_table.item(row, 0)
+            reason_item = self.rule_table.item(row, 2)
+            match_item = self.rule_table.item(row, 3)
+            combo = self.rule_table.cellWidget(row, 1)
+            action = action_item.text().strip() if action_item else ""
+            reason = reason_item.text() if reason_item else ""
+            match_text = match_item.text().strip() if match_item else ""
+            decision = combo.currentText() if isinstance(combo, QComboBox) else "deny"
+            rule: dict = {"action": action, "decision": decision}
+            if reason:
+                rule["reason"] = reason
+            if match_text:
+                try:
+                    rule["match"] = json.loads(match_text)
+                except json.JSONDecodeError:
+                    rule["match"] = match_text
+            rules.append(rule)
+        return {
+            "name": self.policy_name.text(),
+            "default": "deny",
+            "rules": rules,
+        }
+
+    def _apply_dict(self, data: dict, *, rewrite_json: bool) -> None:
+        self._syncing = True
+        try:
+            self.policy_name.setText(str(data.get("name") or ""))
+            self._fill_rules(data.get("rules") if isinstance(data.get("rules"), list) else [])
+            if rewrite_json:
+                shown = data if isinstance(data, dict) else {}
+                self.raw_json.setPlainText(json.dumps(shown, indent=2))
+            self._refresh_validation(data if isinstance(data, dict) else {})
+        finally:
+            self._syncing = False
+
+    def _fill_rules(self, rules: list) -> None:
+        self.rule_table.blockSignals(True)
+        self.rule_table.setRowCount(0)
+        for rule in rules:
+            if not isinstance(rule, dict):
+                continue
+            self._append_rule(rule)
+        self.rule_table.blockSignals(False)
+
+    def _append_rule(self, rule: dict) -> None:
+        row = self.rule_table.rowCount()
+        self.rule_table.insertRow(row)
+        self.rule_table.setItem(row, 0, QTableWidgetItem(str(rule.get("action") or "")))
+        combo = QComboBox()
+        combo.addItems(list(_DECISIONS))
+        decision = str(rule.get("decision") or "deny")
+        if decision not in _DECISIONS:
+            combo.addItem(decision)
+        combo.setCurrentText(decision)
+        combo.currentTextChanged.connect(self._on_rules_changed)
+        self._paint_decision(combo)
+        combo.currentTextChanged.connect(lambda _text, box=combo: self._paint_decision(box))
+        self.rule_table.setCellWidget(row, 1, combo)
+        self.rule_table.setItem(row, 2, QTableWidgetItem(str(rule.get("reason") or "")))
+        match = rule.get("match")
+        match_text = ""
+        if isinstance(match, dict):
+            match_text = json.dumps(match, separators=(",", ":"))
+        elif isinstance(match, str):
+            match_text = match
+        self.rule_table.setItem(row, 3, QTableWidgetItem(match_text))
+
+    def _paint_decision(self, combo: QComboBox) -> None:
+        colors = {
+            "allow": ("#14362c", "#8ee0c2"),
+            "request_approval": ("#3d3214", "#f0d59a"),
+            "deny": ("#3d1e1c", "#f3b7b0"),
+        }
+        background, foreground = colors.get(combo.currentText(), ("#243044", "#e7ecf3"))
+        combo.setStyleSheet(
+            f"QComboBox {{ background: {background}; color: {foreground}; padding: 2px 6px; }}"
+        )
+
+    def _on_rules_changed(self, *_args) -> None:
+        if self._syncing:
+            return
+        self._dirty = True
+        self._json_invalid = False
+        payload = self._dict_from_table()
+        self._syncing = True
+        try:
+            self.raw_json.setPlainText(json.dumps(payload, indent=2))
+            self._refresh_validation(payload)
+        finally:
+            self._syncing = False
+
+    def _on_json_edited(self) -> None:
+        if self._syncing:
+            return
+        self._dirty = True
+        text = self.raw_json.toPlainText()
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError as exc:
+            self._json_invalid = True
+            self._show_issues([ValidationIssue(path="$.", message=f"Invalid JSON: {exc.msg}")])
+            return
+        self._json_invalid = False
+        if not isinstance(data, dict):
+            self._show_issues([ValidationIssue(path="$", message="policy must be a JSON object")])
+            return
+        self._syncing = True
+        try:
+            self.policy_name.setText(str(data.get("name") or ""))
+            self._fill_rules(data.get("rules") if isinstance(data.get("rules"), list) else [])
+            self._refresh_validation(data)
+        finally:
+            self._syncing = False
+
+    def _refresh_validation(self, data: dict) -> None:
+        issues = list(validate_policy_dict(data))
+        if self._json_invalid:
+            return
+        self._show_issues(issues)
+
+    def _show_issues(self, issues: list[ValidationIssue]) -> None:
+        self.validation_list.clear()
+        if not issues:
+            self.validation_list.addItem("No issues.")
+            return
+        for issue in issues:
+            item = QListWidgetItem(f"{issue.path}: {issue.message}")
+            item.setData(Qt.UserRole, issue.path)
+            self.validation_list.addItem(item)
+
+    def _on_issue_clicked(self, item: QListWidgetItem) -> None:
+        path = str(item.data(Qt.UserRole) or "")
+        match = _RULE_RE.search(path)
+        self.tabs.setCurrentIndex(0)
+        if not match:
+            return
+        row = int(match.group(1))
+        if 0 <= row < self.rule_table.rowCount():
+            self.rule_table.selectRow(row)
+            self.rule_table.setFocus()
+
+    def _focus_validation(self) -> None:
+        self.tabs.setCurrentIndex(0)
+        self.validation_list.setFocus()
+
+    def _apply_rule_filter(self) -> None:
+        query = self.studio_search.text().strip().lower()
+        for row in range(self.rule_table.rowCount()):
+            item = self.rule_table.item(row, 0)
+            action = item.text().lower() if item else ""
+            self.rule_table.setRowHidden(row, bool(query) and query not in action)
+
+    def _add_rule_clicked(self) -> None:
+        self._syncing = True
+        try:
+            self._append_rule({"action": "", "decision": "deny"})
+        finally:
+            self._syncing = False
+        self.rule_table.selectRow(self.rule_table.rowCount() - 1)
+        self._on_rules_changed()
+
+    def _remove_rule(self) -> None:
+        row = self.rule_table.currentRow()
+        if row < 0:
+            return
+        self.rule_table.removeRow(row)
+        self._on_rules_changed()
+
+    def _move_rule(self, delta: int) -> None:
+        row = self.rule_table.currentRow()
+        if row < 0:
+            return
+        target = row + delta
+        if target < 0 or target >= self.rule_table.rowCount():
+            return
+        rules = self._dict_from_table()["rules"]
+        rules[row], rules[target] = rules[target], rules[row]
+        self._syncing = True
+        try:
+            self._fill_rules(rules)
+        finally:
+            self._syncing = False
+        self.rule_table.selectRow(target)
+        self._on_rules_changed()
+
+    def _add_case(self, action: str = "", params: dict | None = None, expect: str = "deny") -> None:
+        row = self.case_table.rowCount()
+        self.case_table.insertRow(row)
+        self.case_table.setItem(row, 0, QTableWidgetItem(action))
+        params_text = "{}" if params is None else json.dumps(params, separators=(",", ":"))
+        self.case_table.setItem(row, 1, QTableWidgetItem(params_text))
+        combo = QComboBox()
+        combo.addItems(list(_DECISIONS))
+        if expect not in _DECISIONS:
+            combo.addItem(expect)
+        combo.setCurrentText(expect if expect in _DECISIONS or expect else "deny")
+        self.case_table.setCellWidget(row, 2, combo)
+        self.case_table.setItem(row, 3, QTableWidgetItem(""))
+
+    def _remove_case(self) -> None:
+        row = self.case_table.currentRow()
+        if row >= 0:
+            self.case_table.removeRow(row)
+
+    def _paint_result(self, row: int, passed: bool, text: str) -> None:
+        color = _PASS_COLOR if passed else _FAIL_COLOR
+        item = self.case_table.item(row, 3)
+        if item is None:
+            item = QTableWidgetItem()
+            self.case_table.setItem(row, 3, item)
+        item.setText(text)
+        item.setData(_ROW_TONE, "pass" if passed else "fail")
+        item.setBackground(color)
+        item.setForeground(QColor("#ffffff"))
+        for column in range(3):
+            other = self.case_table.item(row, column)
+            if other is None:
+                continue
+            other.setData(_ROW_TONE, "pass" if passed else "fail")
+            other.setBackground(color)
+            other.setForeground(QColor("#ffffff"))
+        self.case_table.viewport().update()

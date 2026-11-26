@@ -1,0 +1,359 @@
+"""Approval queue inbox with risk review and one-click decisions."""
+from __future__ import annotations
+
+import json
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import (
+    QComboBox,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QPlainTextEdit,
+    QPushButton,
+    QSplitter,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from plumbgate.approvals import ApprovalError, Request
+from plumbgate.risk import assess
+
+from plumbgate.gui.context import GuiContext
+from plumbgate.gui.health import json_warning
+from plumbgate.gui.widgets.banner import Banner
+from plumbgate.gui.widgets.risk_badge import RiskBadge
+
+_STATUSES = ("All", "Pending", "Approved", "Rejected", "Consumed")
+
+
+class ApprovalQueuePage(QWidget):
+    """Inbox of approval requests. Decisions go through the core queue API."""
+
+    def __init__(self, ctx: GuiContext, parent=None) -> None:
+        super().__init__(parent)
+        self.setObjectName("pageApprovalQueue")
+        self.ctx = ctx
+        self._mtime = -1.0
+        self._loaded = False
+        self._displayed: Request | None = None
+        self._ids: list[str] = []
+        self._build()
+        self.reviewer_name.setText(self.ctx.reviewer())
+        self.refresh(force=True)
+        self._timer = QTimer(self)
+        self._timer.setInterval(1500)
+        self._timer.timeout.connect(lambda: self.refresh(force=False))
+        self._timer.start()
+
+    def _build(self) -> None:
+        root = QVBoxLayout(self)
+        root.setContentsMargins(16, 16, 16, 16)
+        root.setSpacing(8)
+        title = QLabel("Approval Queue")
+        title.setObjectName("sectionTitle")
+        root.addWidget(title)
+        self.banner = Banner()
+        root.addWidget(self.banner)
+
+        filters = QHBoxLayout()
+        filters.addWidget(QLabel("Status"))
+        self.status_filter = QComboBox()
+        self.status_filter.setObjectName("statusFilter")
+        self.status_filter.addItems(list(_STATUSES))
+        self.status_filter.setCurrentText("Pending")
+        self.status_filter.setToolTip("Filter the inbox by status")
+        filters.addWidget(self.status_filter)
+        filters.addStretch(1)
+        root.addLayout(filters)
+
+        splitter = QSplitter()
+        left = QWidget()
+        left_layout = QVBoxLayout(left)
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        self.queue_table = QTableWidget(0, 5)
+        self.queue_table.setObjectName("queueTable")
+        self.queue_table.setHorizontalHeaderLabels(
+            ["Status", "Action", "Request id", "Requested at", "Risk"]
+        )
+        self.queue_table.horizontalHeader().setStretchLastSection(True)
+        self.queue_table.setSelectionBehavior(QTableWidget.SelectRows)
+        self.queue_table.setSelectionMode(QTableWidget.SingleSelection)
+        self.queue_table.verticalHeader().setVisible(False)
+        self.queue_table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.empty_state = QLabel("No requests in this view.")
+        self.empty_state.setObjectName("emptyState")
+        self.empty_state.setWordWrap(True)
+        left_layout.addWidget(self.queue_table, 1)
+        left_layout.addWidget(self.empty_state)
+        splitter.addWidget(left)
+
+        detail = QWidget()
+        detail_layout = QVBoxLayout(detail)
+        detail_layout.setContentsMargins(8, 0, 0, 0)
+        self.detail_action = QLabel("Select a request")
+        self.detail_action.setObjectName("detailAction")
+        self.detail_action.setWordWrap(True)
+        detail_layout.addWidget(self.detail_action)
+
+        id_row = QHBoxLayout()
+        id_row.addWidget(QLabel("Request id"))
+        self.detail_id = QLineEdit()
+        self.detail_id.setObjectName("detailId")
+        self.detail_id.setReadOnly(True)
+        self.detail_id.setToolTip("Select and copy the request id")
+        id_row.addWidget(self.detail_id, 1)
+        detail_layout.addLayout(id_row)
+
+        meta = QHBoxLayout()
+        self.detail_requested = QLabel("—")
+        self.detail_requested.setObjectName("detailRequestedAt")
+        self.detail_status = QLabel("—")
+        self.detail_status.setObjectName("detailStatus")
+        self.detail_risk = RiskBadge(object_name="detailRisk")
+        meta.addWidget(QLabel("Requested"))
+        meta.addWidget(self.detail_requested)
+        meta.addWidget(QLabel("Status"))
+        meta.addWidget(self.detail_status)
+        meta.addWidget(self.detail_risk)
+        meta.addStretch(1)
+        detail_layout.addLayout(meta)
+
+        self.risk_reasons = QLabel("")
+        self.risk_reasons.setObjectName("riskReasons")
+        self.risk_reasons.setWordWrap(True)
+        detail_layout.addWidget(self.risk_reasons)
+
+        self.params_view = QPlainTextEdit()
+        self.params_view.setObjectName("paramsView")
+        self.params_view.setReadOnly(True)
+        self.params_view.setToolTip("Full request parameters")
+        detail_layout.addWidget(self.params_view, 1)
+
+        who = QHBoxLayout()
+        self.detail_reviewer = QLabel("—")
+        self.detail_reviewer.setObjectName("detailReviewer")
+        self.detail_reviewed_at = QLabel("—")
+        self.detail_reviewed_at.setObjectName("detailReviewedAt")
+        who.addWidget(QLabel("Reviewer"))
+        who.addWidget(self.detail_reviewer)
+        who.addWidget(QLabel("Reviewed"))
+        who.addWidget(self.detail_reviewed_at)
+        who.addStretch(1)
+        detail_layout.addLayout(who)
+
+        self.reviewer_name = QLineEdit()
+        self.reviewer_name.setObjectName("reviewerName")
+        self.reviewer_name.setPlaceholderText("Your name (required)")
+        self.reviewer_name.setToolTip("Reviewer name is required and remembered")
+        detail_layout.addWidget(self.reviewer_name)
+        self.reviewer_note = QPlainTextEdit()
+        self.reviewer_note.setObjectName("reviewerNote")
+        self.reviewer_note.setPlaceholderText("Note (optional)")
+        self.reviewer_note.setToolTip("Optional note stored with the decision")
+        self.reviewer_note.setMaximumHeight(80)
+        detail_layout.addWidget(self.reviewer_note)
+
+        actions = QHBoxLayout()
+        self.btn_approve = QPushButton("Approve")
+        self.btn_approve.setObjectName("btnApprove")
+        self.btn_approve.setToolTip("Approve the selected pending request")
+        self.btn_reject = QPushButton("Reject")
+        self.btn_reject.setObjectName("btnReject")
+        self.btn_reject.setToolTip("Reject the selected pending request")
+        actions.addWidget(self.btn_approve)
+        actions.addWidget(self.btn_reject)
+        actions.addStretch(1)
+        detail_layout.addLayout(actions)
+        splitter.addWidget(detail)
+        splitter.setStretchFactor(0, 3)
+        splitter.setStretchFactor(1, 2)
+        root.addWidget(splitter, 1)
+
+        self.status_filter.currentIndexChanged.connect(lambda _i: self.refresh(force=True))
+        self.queue_table.itemSelectionChanged.connect(self._on_selection)
+        self.reviewer_name.textChanged.connect(self._on_reviewer_changed)
+        self.btn_approve.clicked.connect(lambda: self._decide("approve"))
+        self.btn_reject.clicked.connect(lambda: self._decide("reject"))
+
+    def refresh(self, force: bool = False) -> None:
+        warning = json_warning(self.ctx.queue_path())
+        if warning:
+            self.banner.show_warning(warning)
+        elif self.banner.property("level") == "warn":
+            self.banner.clear_message()
+        try:
+            queue = self.ctx.make_queue()
+            mtime = queue.mtime()
+        except Exception as exc:
+            self.banner.show_warning(f"Could not open the queue: {exc}")
+            return
+        if not force and self._loaded and mtime == self._mtime and not warning:
+            return
+        self._mtime = mtime
+        self._loaded = True
+        if warning:
+            self._ids = []
+            self.queue_table.setRowCount(0)
+            self._update_empty()
+            self._clear_detail()
+            return
+        label = self.status_filter.currentText()
+        status = None if label == "All" else label.lower()
+        try:
+            requests = queue.list(status)
+        except Exception as exc:
+            self.banner.show_warning(f"Could not read the queue: {exc}")
+            return
+        selected = self._selected_id()
+        self.queue_table.blockSignals(True)
+        self.queue_table.setRowCount(0)
+        self._ids = []
+        for request in requests:
+            self._append_row(request)
+        self.queue_table.blockSignals(False)
+        if selected and not self._select_id(selected) and self.queue_table.rowCount():
+            self.queue_table.selectRow(0)
+        elif not selected and self.queue_table.rowCount() and self._displayed is None:
+            self.queue_table.selectRow(0)
+        self._update_empty()
+        if self.queue_table.currentRow() < 0 and self._displayed is None:
+            self._clear_detail()
+        self._update_buttons()
+
+    def focus_search(self) -> None:
+        self.reviewer_name.setFocus()
+        self.reviewer_name.selectAll()
+
+    def _append_row(self, request: Request) -> None:
+        row = self.queue_table.rowCount()
+        self.queue_table.insertRow(row)
+        self._ids.append(request.id)
+        params = request.params if isinstance(request.params, dict) else {}
+        risk = assess(request.action, params)
+        values = [
+            request.status,
+            request.action,
+            request.id,
+            request.requested_at,
+            risk.level,
+        ]
+        for column, value in enumerate(values):
+            item = QTableWidgetItem(str(value or ""))
+            if column == 0:
+                item.setData(Qt.UserRole, request.id)
+            self.queue_table.setItem(row, column, item)
+
+    def _on_selection(self) -> None:
+        request = self._request_for_row(self.queue_table.currentRow())
+        if request is None:
+            return
+        self._show_request(request)
+
+    def _request_for_row(self, row: int) -> Request | None:
+        if row < 0 or row >= len(self._ids):
+            return None
+        try:
+            return self.ctx.make_queue().get(self._ids[row])
+        except ApprovalError:
+            return None
+
+    def _selected_id(self) -> str | None:
+        row = self.queue_table.currentRow()
+        if row < 0 or row >= len(self._ids):
+            return None
+        return self._ids[row]
+
+    def _select_id(self, request_id: str) -> bool:
+        if request_id not in self._ids:
+            return False
+        self.queue_table.selectRow(self._ids.index(request_id))
+        return True
+
+    def _show_request(self, request: Request) -> None:
+        self._displayed = request
+        params = request.params if isinstance(request.params, dict) else {}
+        risk = assess(request.action, params)
+        self.detail_action.setText(request.action)
+        self.detail_id.setText(request.id)
+        self.detail_requested.setText(request.requested_at or "—")
+        self.detail_status.setText(request.status)
+        self.detail_risk.set_risk(risk.level, risk.reasons)
+        self.risk_reasons.setText("\n".join(risk.reasons) or "No elevated risk signals")
+        self.params_view.setPlainText(json.dumps(params, indent=2, default=str))
+        self.detail_reviewer.setText(request.reviewer or "—")
+        self.detail_reviewed_at.setText(request.reviewed_at or "—")
+        self.reviewer_note.blockSignals(True)
+        self.reviewer_note.setPlainText(request.note or "")
+        self.reviewer_note.blockSignals(False)
+        pending = request.status == "pending"
+        self.reviewer_note.setReadOnly(not pending)
+        self._update_buttons()
+
+    def _clear_detail(self) -> None:
+        self._displayed = None
+        self.detail_action.setText("Select a request")
+        self.detail_id.clear()
+        self.detail_requested.setText("—")
+        self.detail_status.setText("—")
+        self.detail_reviewer.setText("—")
+        self.detail_reviewed_at.setText("—")
+        self.risk_reasons.clear()
+        self.params_view.clear()
+        self.detail_risk.set_risk("low", [])
+        self._update_buttons()
+
+    def _update_empty(self) -> None:
+        empty = self.queue_table.rowCount() == 0
+        self.empty_state.setVisible(empty)
+
+    def _on_reviewer_changed(self, text: str) -> None:
+        self.ctx.set_reviewer(text.strip())
+        self._update_buttons()
+
+    def _update_buttons(self) -> None:
+        request = self._displayed
+        pending = request is not None and request.status == "pending"
+        named = bool(self.reviewer_name.text().strip())
+        self.btn_approve.setEnabled(pending and named)
+        self.btn_reject.setEnabled(pending and named)
+
+    def _decide(self, verb: str) -> None:
+        request = self._displayed
+        if request is None or request.status != "pending":
+            return
+        reviewer = self.reviewer_name.text().strip()
+        if not reviewer:
+            self.banner.show_warning("Reviewer name is required.")
+            self.reviewer_name.setFocus()
+            return
+        self.ctx.set_reviewer(reviewer)
+        if not self._confirm_high(request, verb):
+            return
+        note = self.reviewer_note.toPlainText().strip() or None
+        try:
+            queue = self.ctx.make_queue()
+            audit = self.ctx.make_audit()
+            if verb == "approve":
+                updated = queue.approve(request.id, reviewer, note, audit=audit)
+            else:
+                updated = queue.reject(request.id, reviewer, note, audit=audit)
+        except (ApprovalError, ValueError) as exc:
+            self.banner.show_warning(str(exc))
+            return
+        self.banner.show_info(f"{updated.status.capitalize()} by {updated.reviewer}.")
+        self.refresh(force=True)
+        self._show_request(updated)
+
+    def _confirm_high(self, request: Request, verb: str) -> bool:
+        params = request.params if isinstance(request.params, dict) else {}
+        risk = assess(request.action, params)
+        if risk.level != "high":
+            return True
+        title = "Approve high-risk action?" if verb == "approve" else "Reject high-risk action?"
+        detail = "\n".join(risk.reasons) or "This action looks high risk."
+        answer = QMessageBox.question(self, title, f"{request.action}\n\n{detail}")
+        return answer == QMessageBox.StandardButton.Yes
