@@ -23,6 +23,35 @@ CSV_COLUMNS = [
 ]
 
 
+EXPORT_FORMATS = ("jsonl", "json", "csv", "md")
+
+
+def _md_cell(value: Any) -> str:
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        value = json.dumps(value, separators=(",", ":"), default=str)
+    return " ".join(value.split()).replace("\\", "\\\\").replace("|", "\\|")
+
+
+def _markdown_table(entries: list[dict[str, Any]]) -> str:
+    """Render entries as a GitHub-flavoured Markdown report (pipes and newlines escaped)."""
+    columns = CSV_COLUMNS + ["params"]
+    lines = [
+        "# PlumbGate audit log",
+        "",
+        f"{len(entries)} entr{'y' if len(entries) == 1 else 'ies'}.",
+        "",
+        "| " + " | ".join(columns) + " |",
+        "| " + " | ".join("---" for _ in columns) + " |",
+    ]
+    for e in entries:
+        cells = [_md_cell(e.get(col, "")) for col in CSV_COLUMNS]
+        cells.append(_md_cell(e["params"]) if "params" in e else "")
+        lines.append("| " + " | ".join(cells) + " |")
+    return "\n".join(lines) + "\n"
+
+
 def _utc_now_iso() -> str:
     """Current UTC time as ISO-8601 with 'Z' suffix."""
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
@@ -71,10 +100,12 @@ def export_entries(
     Writes to `out` (file path, file-like object, or sys.stdout if None)
     and returns the formatted string.
     """
-    if fmt not in {"jsonl", "json", "csv"}:
+    if fmt not in EXPORT_FORMATS:
         raise ValueError(f"unknown format: {fmt}")
 
-    if fmt == "jsonl":
+    if fmt == "md":
+        output = _markdown_table(entries)
+    elif fmt == "jsonl":
         output = "\n".join(json.dumps(e, separators=(",", ":")) for e in entries)
     elif fmt == "json":
         output = json.dumps(entries, separators=(",", ":"))
@@ -216,7 +247,7 @@ class AuditLog:
         Returns:
             Number of malformed lines skipped.
         """
-        if fmt not in {"jsonl", "json", "csv"}:
+        if fmt not in EXPORT_FORMATS:
             raise ValueError(f"unknown format: {fmt}")
 
         entries, malformed = self._read_entries(warn=True)

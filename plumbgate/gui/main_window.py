@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from plumbgate.gui.context import GuiContext
 from plumbgate.gui.icons import app_icon, nav_icon
+from plumbgate.gui.palette import Command, CommandPalette
 from plumbgate.gui.pages.approval_queue import ApprovalQueuePage
 from plumbgate.gui.pages.audit_trail import AuditTrailPage
 from plumbgate.gui.pages.policy_studio import PolicyStudioPage
@@ -77,6 +78,7 @@ class MainWindow(QMainWindow):
         apply_theme(self._app(), ctx.resolved_theme())
         self._restore_geometry()
         self._install_shortcuts()
+        self.ctx.start_watching()
         self._timer = QTimer(self)
         self._timer.setInterval(1500)
         self._timer.timeout.connect(self._poll)
@@ -185,6 +187,38 @@ class MainWindow(QMainWindow):
         self.shortcut_find.setContext(Qt.WindowShortcut)
         self.shortcut_find.activated.connect(lambda: self._call("focus_search"))
 
+        self.shortcut_palette = QShortcut(QKeySequence("Ctrl+K"), self)
+        self.shortcut_palette.setObjectName("shortcutPalette")
+        self.shortcut_palette.setContext(Qt.WindowShortcut)
+        self.shortcut_palette.activated.connect(self.open_palette)
+
+    def commands(self) -> list[Command]:
+        """Everything the command palette can run."""
+        cmds = [
+            Command("go.policy", "Go to Policy Studio", lambda: self.show_page(0)),
+            Command("go.queue", "Go to Approval Queue", lambda: self.show_page(1)),
+            Command("go.audit", "Go to Audit Trail", lambda: self.show_page(2)),
+            Command("go.settings", "Go to Settings", lambda: self.show_page(3)),
+            Command("refresh", "Refresh current page", lambda: self._call("refresh"), "F5"),
+            Command("save", "Save policy", lambda: (self.show_page(0), self._call("save")), "Ctrl+S"),
+            Command("open", "Open policy file…", lambda: (self.show_page(0), self._call("open_file")), "Ctrl+O"),
+            Command("search", "Focus search", lambda: self._call("focus_search"), "Ctrl+F"),
+            Command("audit.export", "Export audit view…", lambda: (self.show_page(2), self.page_audit.export_view())),
+            Command("providers.refresh", "Reload providers from PlumbCenter", self._reload_providers),
+        ]
+        for label, value in (("system", "system"), ("dark", "dark"), ("light", "light")):
+            cmds.append(Command(f"theme.{value}", f"Theme: {label.capitalize()}",
+                                lambda v=value: self.ctx.set_theme_preference(v)))
+        return cmds
+
+    def open_palette(self) -> None:
+        palette = CommandPalette(self.commands(), self)
+        palette.exec()
+
+    def _reload_providers(self) -> None:
+        self.ctx.check_external()
+        self.page_settings.refresh_providers()
+
     def _call(self, name: str) -> None:
         page = self.current_page()
         method = getattr(page, name, None)
@@ -197,6 +231,8 @@ class MainWindow(QMainWindow):
         except Exception:
             count = 0
         self.nav_queue.set_badge(count)
+        # Fallback for filesystems where QFileSystemWatcher misses events.
+        self.ctx.check_external()
 
     def _restore_geometry(self) -> None:
         hex_value = self.ctx.geometry_hex()
@@ -209,6 +245,7 @@ class MainWindow(QMainWindow):
 
     def stop_timers(self) -> None:
         """Stop all polling timers owned by the window and its pages."""
+        self.ctx.stop_watching()
         for obj in (self, self.page_queue, self.page_audit):
             timer = getattr(obj, "_timer", None)
             if timer is not None and timer.isActive():
@@ -219,6 +256,7 @@ class MainWindow(QMainWindow):
         try:
             hex_value = bytes(self.saveGeometry().toHex()).decode("ascii")
             self.ctx.set_geometry_hex(hex_value)
+            self.ctx.flush()
         except Exception:
             pass
         super().closeEvent(event)

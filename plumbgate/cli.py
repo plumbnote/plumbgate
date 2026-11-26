@@ -212,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
     audit_sub = p_audit.add_subparsers(dest="audit_cmd", required=True)
     p_export = audit_sub.add_parser("export", help="Export audit log")
     p_export.add_argument("--audit", required=True, help="Audit log file path")
-    p_export.add_argument("--format", choices=["jsonl", "json", "csv"], default="jsonl")
+    p_export.add_argument("--format", choices=["jsonl", "json", "csv", "md"], default="jsonl")
     p_export.add_argument("--out", help="Output file (default: stdout)")
     p_export.set_defaults(func=cmd_audit)
 

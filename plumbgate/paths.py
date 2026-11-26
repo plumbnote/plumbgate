@@ -6,6 +6,7 @@ from pathlib import Path
 
 
 ENV_HOME = "PLUMBGATE_HOME"
+ENV_PLUMBNOTE_HOME = "PLUMBNOTE_HOME"
 
 
 def default_data_dir() -> Path:
@@ -14,6 +15,17 @@ def default_data_dir() -> Path:
     if override and override.strip():
         return Path(override.strip()).expanduser()
     return Path.home() / ".plumbgate"
+
+
+def plumbnote_dir() -> Path:
+    """Return the Plumbnote/PlumbCenter directory (~/.plumbnote or $PLUMBNOTE_HOME).
+
+    PlumbGate only ever *reads* ``providers.json`` and ``settings.json`` here.
+    """
+    override = os.environ.get(ENV_PLUMBNOTE_HOME)
+    if override and override.strip():
+        return Path(override.strip()).expanduser()
+    return Path.home() / ".plumbnote"
 
 
 def policies_dir(data_dir: str | Path | None = None) -> Path:

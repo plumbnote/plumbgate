@@ -151,3 +151,35 @@ class TestAuditLog(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestMarkdownExport(unittest.TestCase):
+    def test_markdown_escapes_pipes_and_newlines(self):
+        from plumbgate.audit import export_entries
+
+        out = Path(tempfile.mkdtemp()) / "r.md"
+        text = export_entries(
+            [{"ts": "t", "event": "decision", "action": "a|b", "reason": "x\ny", "params": {"k": "v|w"}}],
+            fmt="md",
+            out=out,
+        )
+        self.assertEqual(out.read_text(encoding="utf-8"), text)
+        self.assertIn("1 entry.", text)
+        self.assertIn("a\\|b", text)
+        self.assertIn("x y", text)
+        self.assertEqual(len([ln for ln in text.splitlines() if ln.startswith("|")]), 3)
+
+    def test_markdown_empty(self):
+        from plumbgate.audit import export_entries
+
+        text = export_entries([], fmt="md", out=Path(tempfile.mkdtemp()) / "e.md")
+        self.assertIn("0 entries.", text)
+
+    def test_cli_md_format(self):
+        from plumbgate import cli
+
+        d = Path(tempfile.mkdtemp())
+        AuditLog(d / "a.jsonl").record("decision", action="x", decision="allow")
+        argv = ["audit", "export", "--audit", str(d / "a.jsonl"), "--format", "md", "--out", str(d / "o.md")]
+        self.assertEqual(cli.main(argv), 0)
+        self.assertIn("| decision |", (d / "o.md").read_text(encoding="utf-8"))
