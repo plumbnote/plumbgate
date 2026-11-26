@@ -1,4 +1,4 @@
-"""Generate dark and light screenshots of all four PlumbGate GUI pages."""
+"""Generate privacy-scrubbed dark and light screenshots of all four PlumbGate GUI pages."""
 from __future__ import annotations
 
 import json
@@ -15,7 +15,17 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QLineEdit, QPushButton
+from PySide6.QtWidgets import (
+    QApplication,
+    QComboBox,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QPlainTextEdit,
+    QPushButton,
+    QStatusBar,
+    QTableWidget,
+)
 
 from plumbgate.approvals import ApprovalQueue
 from plumbgate.audit import AuditLog
@@ -25,6 +35,8 @@ from plumbgate.gui.theme import install_fonts
 
 OUT_DIR = REPO_ROOT / "assets" / "screenshots"
 TARGET_WIDTH = 960
+NEUTRAL_DATA_DIR = "~/.plumbgate"
+NEUTRAL_POLICY_PATH = "~/.plumbgate/policies/support-refunds.json"
 
 
 def _seed(data_dir: Path, providers_path: Path) -> Path:
@@ -37,12 +49,6 @@ def _seed(data_dir: Path, providers_path: Path) -> Path:
                 "action": "refund_order",
                 "decision": "request_approval",
                 "reason": "refunds need human review",
-            },
-            {
-                "action": "refund_eur",
-                "decision": "allow",
-                "reason": "small EUR auto-refund",
-                "match": {"currency": "EUR"},
             },
             {"action": "delete_order", "decision": "deny", "reason": "destructive action"},
         ],
@@ -112,11 +118,75 @@ def _seed(data_dir: Path, providers_path: Path) -> Path:
     return policy_path
 
 
-def _grab(window: MainWindow, out_path: Path) -> None:
-    window.resize(1160, 720)
+def _scrub_paths(window: MainWindow) -> None:
+    """Replace machine-specific temp paths with neutral display strings."""
+    window.status_dir.setText(NEUTRAL_DATA_DIR)
+    window.page_settings.data_dir.setText(NEUTRAL_DATA_DIR)
+    window.page_policy.policy_path.setText(NEUTRAL_POLICY_PATH)
+
+
+def _populate_test_runner(window: MainWindow) -> None:
+    """Seed Policy Studio test runner with both PASS and FAIL rows."""
+    studio = window.page_policy
+    studio.case_table.setRowCount(0)
+    studio._add_case("read_order", {}, "allow")
+    studio._add_case("refund_order", {"amount": 250}, "request_approval")
+    studio._add_case("delete_order", {}, "allow")  # intentional FAIL row for demo clarity
+    studio.run_cases_clicked()
+
+
+def _assert_no_private_widget_text(window: MainWindow, real_data_dir: Path) -> None:
+    """Walk all rendered Qt text widgets before grab() to block path/username leaks."""
+    username = (os.environ.get("USERNAME") or os.environ.get("USER") or "").strip()
+    forbidden = [
+        "c:\\users",
+        "appdata",
+        "/users/",
+        str(real_data_dir).lower(),
+        str(real_data_dir.parent).lower(),
+    ]
+    if username and len(username) >= 3:
+        forbidden.append(username.lower())
+
+    texts: list[tuple[str, str]] = []
+    for lbl in window.findChildren(QLabel):
+        texts.append((lbl.objectName() or "QLabel", lbl.text()))
+    for edit in window.findChildren(QLineEdit):
+        texts.append((edit.objectName() or "QLineEdit", edit.text()))
+    for plain in window.findChildren(QPlainTextEdit):
+        texts.append((plain.objectName() or "QPlainTextEdit", plain.toPlainText()))
+    for sb in window.findChildren(QStatusBar):
+        texts.append((sb.objectName() or "QStatusBar", sb.currentMessage()))
+    for combo in window.findChildren(QComboBox):
+        texts.append((combo.objectName() or "QComboBox", combo.currentText()))
+    for lst in window.findChildren(QListWidget):
+        for i in range(lst.count()):
+            item = lst.item(i)
+            if item is not None:
+                texts.append((f"{lst.objectName() or 'QListWidget'}[{i}]", item.text()))
+    for tbl in window.findChildren(QTableWidget):
+        for r in range(tbl.rowCount()):
+            for c in range(tbl.columnCount()):
+                item = tbl.item(r, c)
+                if item is not None:
+                    texts.append((f"{tbl.objectName() or 'QTableWidget'}[{r},{c}]", item.text()))
+
+    for widget_name, text in texts:
+        lowered = (text or "").lower()
+        for bad in forbidden:
+            if bad and bad in lowered:
+                raise RuntimeError(
+                    f"Privacy check failed in widget {widget_name!r}: found {bad!r} in {text!r}"
+                )
+
+
+def _grab(window: MainWindow, out_path: Path, real_data_dir: Path) -> None:
+    _scrub_paths(window)
+    window.resize(1200, 760)
     window.show()
     QApplication.processEvents()
     QTest.qWait(40)
+    _assert_no_private_widget_text(window, real_data_dir)
     pixmap = window.grab()
     if pixmap.width() > TARGET_WIDTH:
         pixmap = pixmap.scaledToWidth(TARGET_WIDTH, Qt.SmoothTransformation)
@@ -142,6 +212,7 @@ def main() -> int:
         data_dir = root / "data"
         providers_path = root / "providers.json"
         policy_path = _seed(data_dir, providers_path)
+        os.environ["PLUMBGATE_HOME"] = str(data_dir)
 
         for theme in ("dark", "light"):
             ctx = GuiContext(data_dir=data_dir, providers_path=providers_path)
@@ -151,12 +222,13 @@ def main() -> int:
             window.page_policy.load_path(policy_path)
             window.page_policy.findChild(QLineEdit, "simAction").setText("refund_order")
             window.page_policy.findChild(QPushButton, "btnSimulate").click()
+            _populate_test_runner(window)
 
             for idx, slug in pages:
                 window.show_page(idx)
                 QApplication.processEvents()
                 out_file = OUT_DIR / f"{slug}_{theme}.png"
-                _grab(window, out_file)
+                _grab(window, out_file, data_dir)
                 print(f"Saved {out_file.relative_to(REPO_ROOT)} ({out_file.stat().st_size} bytes)")
 
             window.stop_timers()
