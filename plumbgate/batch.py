@@ -143,7 +143,8 @@ def export_batch_csv(result: BatchResult, out: str | Path | TextIO | None = None
     text = buf.getvalue()
     if isinstance(out, (str, Path)):
         Path(out).parent.mkdir(parents=True, exist_ok=True)
-        Path(out).write_text(text, encoding="utf-8", newline="")
+        with open(out, "w", encoding="utf-8", newline="") as handle:
+            handle.write(text)
     elif out is not None:
         out.write(text)
     return text
