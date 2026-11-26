@@ -199,6 +199,10 @@ class MainWindow(QMainWindow):
             Command("go.queue", "Go to Approval Queue", lambda: self.show_page(1)),
             Command("go.audit", "Go to Audit Trail", lambda: self.show_page(2)),
             Command("go.settings", "Go to Settings", lambda: self.show_page(3)),
+            Command("templates", "Browse policy templates…", lambda: (self.show_page(0), self.page_policy.browse_templates())),
+            Command("undo", "Undo rule edit", lambda: (self.show_page(0), self.page_policy.undo()), "Ctrl+Z"),
+            Command("redo", "Redo rule edit", lambda: (self.show_page(0), self.page_policy.redo()), "Ctrl+Y"),
+            Command("batch", "Batch simulate a tool-call log…", self._open_batch),
             Command("refresh", "Refresh current page", lambda: self._call("refresh"), "F5"),
             Command("save", "Save policy", lambda: (self.show_page(0), self._call("save")), "Ctrl+S"),
             Command("open", "Open policy file…", lambda: (self.show_page(0), self._call("open_file")), "Ctrl+O"),
@@ -210,6 +214,12 @@ class MainWindow(QMainWindow):
             cmds.append(Command(f"theme.{value}", f"Theme: {label.capitalize()}",
                                 lambda v=value: self.ctx.set_theme_preference(v)))
         return cmds
+
+    def _open_batch(self) -> None:
+        self.show_page(0)
+        studio = self.page_policy
+        studio.tabs.setCurrentWidget(studio.batch_tab)
+        studio.batch_tab.import_log()
 
     def open_palette(self) -> None:
         palette = CommandPalette(self.commands(), self)

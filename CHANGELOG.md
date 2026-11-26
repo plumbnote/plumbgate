@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Markdown audit export** — `md` format for `audit export --format md`, `export_entries`, and the Audit Trail Export dialog (pipes and newlines escaped).
 - `release.yml` — pushing a `vX.Y.Z` tag runs the tests, builds and smoke-tests the Windows exe, and publishes a GitHub release with a zip and SHA-256 checksum. The tag must match the package version.
 - `CONTRIBUTING.md` and `SECURITY.md`.
+- **Policy template gallery** — Support Refunds, Infra Guardrails, and Data Export starter policies (`plumbgate.templates`), each with test cases; loaded as an unsaved policy and undoable.
+- **Guided empty states** in Policy Studio, Audit Trail, Approval Queue, and the Batch tab.
+- **Undo / Redo** (`Ctrl+Z`, `Ctrl+Y`, `Ctrl+Shift+Z`, toolbar buttons, command palette) for rule, decision, name, JSON, and template changes; typing collapses to one step.
+- **Batch Policy Simulator** — import a JSONL tool-call log, see decisions per call and a per-action breakdown, re-run live as the policy changes, export CSV (`plumbgate.batch`; spreadsheet formula characters are neutralised in exports). Unreadable lines are reported, not fatal.
+- Offscreen GUI regression tests for the above.
 
 ## [1.0.0] - 2026-11-26
 

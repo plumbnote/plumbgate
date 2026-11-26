@@ -28,6 +28,7 @@ from plumbgate.gui.context import GuiContext
 from plumbgate.gui.health import jsonl_warning
 from plumbgate.gui.persist import bind_splitter
 from plumbgate.gui.widgets.banner import Banner
+from plumbgate.gui.widgets.empty_state import EmptyState
 
 
 def save_file_dialog(parent, title: str, start: str, file_filter: str):
@@ -142,6 +143,15 @@ class AuditTrailPage(QWidget):
         self.providers_strip.setToolTip("Read-only provider names and models. Secrets are never shown.")
         root.addWidget(self.providers_strip)
 
+        self.empty_state = EmptyState(
+            "No audit events yet",
+            "Every decision, approval request, and review is recorded here by the gate or the CLI "
+            "(python -m plumbgate run ... --audit audit.jsonl). Events appear as soon as they happen.",
+            object_name="auditEmpty",
+        )
+        self.empty_state.finish()
+        root.addWidget(self.empty_state)
+
         splitter = QSplitter()
         self.table = QTableWidget(0, len(_COLUMNS))
         self.table.setObjectName("auditTable")
@@ -230,6 +240,9 @@ class AuditTrailPage(QWidget):
             self.table.selectRow(0)
         else:
             self.detail.clear()
+        filtered = bool(text) or event != "All" or decision != "All" or self.filter_dates.isChecked()
+        self.empty_state.title.setText("No events match these filters" if filtered else "No audit events yet")
+        self.empty_state.setVisible(self.table.rowCount() == 0)
         self._refresh_providers()
 
     def focus_search(self) -> None:
