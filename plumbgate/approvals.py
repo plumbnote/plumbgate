@@ -105,8 +105,14 @@ class ApprovalQueue:
         self._write(data)
         return request
 
-    def approve(self, request_id: str, reviewer: str, note: str | None = None) -> Request:
-        """Approve a pending request."""
+    def approve(
+        self,
+        request_id: str,
+        reviewer: str,
+        note: str | None = None,
+        audit: Any | None = None,
+    ) -> Request:
+        """Approve a pending request, optionally recording an audit event."""
         if not reviewer or not reviewer.strip():
             raise ValueError("reviewer is required and must be non-empty")
 
@@ -120,11 +126,27 @@ class ApprovalQueue:
                 req_dict["reviewed_at"] = _utc_now_iso()
                 req_dict["note"] = note
                 self._write(data)
-                return Request.from_dict(req_dict)
+                req = Request.from_dict(req_dict)
+                if audit is not None:
+                    audit.record(
+                        "approval_approved",
+                        action=req.action,
+                        params=req.params,
+                        request_id=req.id,
+                        reviewer=reviewer,
+                        note=note,
+                    )
+                return req
         raise ApprovalError(f"request {request_id} not found")
 
-    def reject(self, request_id: str, reviewer: str, note: str | None = None) -> Request:
-        """Reject a pending request."""
+    def reject(
+        self,
+        request_id: str,
+        reviewer: str,
+        note: str | None = None,
+        audit: Any | None = None,
+    ) -> Request:
+        """Reject a pending request, optionally recording an audit event."""
         if not reviewer or not reviewer.strip():
             raise ValueError("reviewer is required and must be non-empty")
 
@@ -138,7 +160,17 @@ class ApprovalQueue:
                 req_dict["reviewed_at"] = _utc_now_iso()
                 req_dict["note"] = note
                 self._write(data)
-                return Request.from_dict(req_dict)
+                req = Request.from_dict(req_dict)
+                if audit is not None:
+                    audit.record(
+                        "approval_rejected",
+                        action=req.action,
+                        params=req.params,
+                        request_id=req.id,
+                        reviewer=reviewer,
+                        note=note,
+                    )
+                return req
         raise ApprovalError(f"request {request_id} not found")
 
     def consume(self, request_id: str, action: str, params: dict[str, Any]) -> bool:
@@ -179,3 +211,15 @@ class ApprovalQueue:
         if status:
             result = [r for r in result if r.status == status]
         return result
+
+    def pending_count(self) -> int:
+        """Return the number of pending approval requests."""
+        data = self._read()
+        return sum(1 for r in data["requests"] if r.get("status") == "pending")
+
+    def mtime(self) -> float:
+        """Return the backing file modification time, or 0.0 if unavailable."""
+        try:
+            return self.path.stat().st_mtime
+        except OSError:
+            return 0.0

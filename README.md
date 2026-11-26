@@ -35,9 +35,47 @@ Add an action to the ticket and rerun it. An action absent from the policy gets 
 
 [Edit the sample input](demo/fixture.json) · [Inspect the demo source](demo/run.py)
 
-## Install & use
+## Desktop app
 
-No pip install needed — Python 3.8+ standard library only.
+PlumbGate 1.0 ships a **native desktop app** (PySide6, no web UI or localhost server). Four screens in the main window:
+
+| Screen | What you do |
+|--------|-------------|
+| **Policy Studio** | Edit policies: rule builder, live validation, JSON tab, simulator, and decision test runner. |
+| **Approval Queue** | Review pending tool-call requests; approve or reject with reviewer name and notes. |
+| **Audit Trail** | Search and filter audit events; export filtered views; read-only provider metadata strip. |
+| **Settings / About** | Data directory, version, dark/light theme. |
+
+Install the GUI extra (Python 3.9+):
+
+```sh
+pip install plumbgate[gui]
+```
+
+Launch:
+
+```sh
+plumbgate-gui
+# or
+python -m plumbgate.gui
+```
+
+Default data directory: `~/.plumbgate` (override with `PLUMBGATE_HOME`). Policies, queue, audit log, and settings live there.
+
+## Architecture
+
+- **Core** (`plumbgate` package, CLI, `demo/`) — **stdlib only**, Python **3.8+**. Policies, gate, approval queue, audit log, risk heuristics, paths, and read-only provider metadata.
+- **GUI** (`plumbgate.gui`) — optional **PySide6-Essentials** (`pip install plumbgate[gui]`). Calls the same core APIs; no separate enforcement server.
+
+The desktop app may show **provider names and models** from `~/.plumbnote/providers.json` (read-only). It does **not** read API keys, tokens, passwords, or the system keyring—those keys are stripped and never logged or displayed.
+
+## Install & CLI
+
+Core only (no GUI):
+
+```sh
+pip install plumbgate
+```
 
 ```sh
 # Check an action against a policy
@@ -199,7 +237,7 @@ refund_tool(order_id="123", amount=50, approval_id=e.request_id)
 
 1. Agent calls tool → `request_approval` decision
 2. `Gate` submits request to queue, raises `ApprovalRequired(request_id)`
-3. Human reviews → `approve` or `reject` via CLI or library
+3. Human reviews → `approve` or `reject` via CLI, GUI, or library
 4. Agent retries with `approval_id=request_id` → `Gate` verifies fingerprint matches, consumes approval, executes tool
 5. Each approval is **single-use** and **bound to exact action+params** (via SHA256 fingerprint)
 
@@ -212,24 +250,32 @@ Append-only JSON Lines. Events recorded:
 - `executed` — Tool executed (outcome: `success` or `error`)
 - `blocked` — Tool blocked (deny or failed approval)
 
-Export to JSONL, JSON, or CSV.
+Export to JSONL, JSON, or CSV. The GUI and `AuditLog.query` / `export_entries` support filtered exports.
 
 > **Note**: Params are logged as given. Callers should not pass secrets (API keys, tokens) in params.
 
-## Testing
+## Build from source
 
-Run all tests:
+On Windows, from the repository root:
+
+```powershell
+.\build.ps1
+```
+
+This creates a venv, installs `.[gui,dev]`, runs core and offscreen GUI tests, and builds a PyInstaller onedir bundle under `dist/PlumbGate/`.
+
+Development tests:
 
 ```sh
 python -m unittest discover -s tests -v
+QT_QPA_PLATFORM=offscreen python -m pytest tests_gui -q
 ```
-
-Tests use `unittest`, `tempfile`, no network, deterministic on Windows.
 
 ## Roadmap
 
 - [x] **Policy files and decision tests** — Load named policies and test how they handle unfamiliar actions.
 - [x] **Approval queue** — Bind each approval to one request and record who reviewed it.
 - [x] **Agent integration** — Enforce decisions at a supported tool boundary and export an audit record.
+- [x] **Native desktop app (1.0.0)** — Policy Studio, Approval Queue, Audit Trail, Settings/About with dark/light themes.
 
 Built by [Plumbnote](https://plumbnote.com).

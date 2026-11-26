@@ -1,0 +1,53 @@
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+    Build PlumbGate 1.0.0 native desktop app on Windows (venv, tests, PyInstaller onedir).
+#>
+$ErrorActionPreference = "Stop"
+
+$Root = Split-Path -Parent $MyInvocation.MyCommand.Path
+Push-Location $Root
+
+try {
+    $VenvDir = Join-Path $Root ".venv"
+    if (-not (Test-Path $VenvDir)) {
+        Write-Host "[PlumbGate] Creating virtual environment in $VenvDir..."
+        python -m venv $VenvDir
+    }
+
+    $Python = Join-Path $VenvDir "Scripts\python.exe"
+    $PyInstaller = Join-Path $VenvDir "Scripts\pyinstaller.exe"
+
+    Write-Host "[PlumbGate] Installing package with [gui,dev] extras..."
+    & $Python -m pip install --upgrade pip
+    & $Python -m pip install -e ".[gui,dev]"
+
+    Write-Host "[PlumbGate] Running core unittest suite..."
+    & $Python -m unittest discover -s tests -v
+    if ($LASTEXITCODE -ne 0) { throw "Core unit tests failed." }
+
+    Write-Host "[PlumbGate] Running policy decision tests..."
+    & $Python -m plumbgate test policies/support-refunds.tests.json
+    if ($LASTEXITCODE -ne 0) { throw "Policy decision tests failed." }
+
+    if (Test-Path (Join-Path $Root "tests_gui")) {
+        Write-Host "[PlumbGate] Running offscreen GUI pytest suite..."
+        $env:QT_QPA_PLATFORM = "offscreen"
+        & $Python -m pytest tests_gui -q
+        if ($LASTEXITCODE -ne 0) { throw "GUI tests failed." }
+    }
+
+    Write-Host "[PlumbGate] Building Windows desktop bundle via plumbgate.spec..."
+    & $PyInstaller --noconfirm (Join-Path $Root "plumbgate.spec")
+    if ($LASTEXITCODE -ne 0) { throw "PyInstaller build failed." }
+
+    $OutExe = Join-Path $Root "dist\PlumbGate\PlumbGate.exe"
+    if (-not (Test-Path $OutExe)) {
+        throw "Expected executable not found at $OutExe"
+    }
+
+    Write-Host "[PlumbGate] Build complete: $OutExe"
+}
+finally {
+    Pop-Location
+}
