@@ -64,7 +64,7 @@ def test_export_csv_and_json(ctx, qapp, monkeypatch, tmp_path):
     def _save_csv(*_args, **_kwargs):
         return (str(csv_path), "CSV (*.csv)")
 
-    monkeypatch.setattr("plumbgate.gui.pages.audit_trail.QFileDialog.getSaveFileName", _save_csv)
+    monkeypatch.setattr("plumbgate.gui.pages.audit_trail.save_file_dialog", _save_csv)
     from PySide6.QtWidgets import QPushButton
 
     page.findChild(QPushButton, "btnExport").click()
@@ -76,7 +76,7 @@ def test_export_csv_and_json(ctx, qapp, monkeypatch, tmp_path):
     def _save_json(*_args, **_kwargs):
         return (str(json_path), "JSON (*.json)")
 
-    monkeypatch.setattr("plumbgate.gui.pages.audit_trail.QFileDialog.getSaveFileName", _save_json)
+    monkeypatch.setattr("plumbgate.gui.pages.audit_trail.save_file_dialog", _save_json)
     page.findChild(QPushButton, "btnExport").click()
     payload = json.loads(json_path.read_text(encoding="utf-8"))
     assert len(payload) == 1

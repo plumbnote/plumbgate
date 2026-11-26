@@ -38,6 +38,16 @@ _DECISIONS = ("allow", "request_approval", "deny")
 _PASS_COLOR = QColor("#1f7a4d")
 _FAIL_COLOR = QColor("#a33b32")
 _ROW_TONE = Qt.UserRole + 1
+
+
+def open_file_dialog(parent, title: str, start: str, file_filter: str):
+    """File dialog wrapper. Tests patch this, not QFileDialog."""
+    return QFileDialog.getOpenFileName(parent, title, start, file_filter)
+
+
+def save_file_dialog(parent, title: str, start: str, file_filter: str):
+    """File dialog wrapper. Tests patch this, not QFileDialog."""
+    return QFileDialog.getSaveFileName(parent, title, start, file_filter)
 _RULE_RE = re.compile(r"rules\[(\d+)\]")
 
 
@@ -301,7 +311,7 @@ class PolicyStudioPage(QWidget):
 
     def open_file(self) -> None:
         start = str(self.ctx.policies_dir())
-        path, _selected = QFileDialog.getOpenFileName(self, "Open policy", start, "JSON (*.json)")
+        path, _selected = open_file_dialog(self, "Open policy", start, "JSON (*.json)")
         if path:
             self.load_path(Path(path))
 
@@ -320,7 +330,7 @@ class PolicyStudioPage(QWidget):
             self.banner.show_warning("Fix the validation issues before saving.")
             return False
         suggested = self.ctx.policies_dir() / f"{self.policy_name.text().strip() or 'policy'}.json"
-        path, _selected = QFileDialog.getSaveFileName(
+        path, _selected = save_file_dialog(
             self, "Save policy", str(suggested), "JSON (*.json)"
         )
         if not path:
@@ -478,7 +488,7 @@ class PolicyStudioPage(QWidget):
 
     def import_cases(self) -> None:
         start = str(self.ctx.policies_dir())
-        path, _selected = QFileDialog.getOpenFileName(
+        path, _selected = open_file_dialog(
             self, "Import cases", start, "JSON (*.json *.tests.json)"
         )
         if not path:
@@ -506,7 +516,7 @@ class PolicyStudioPage(QWidget):
 
     def export_cases(self) -> None:
         suggested = self.ctx.policies_dir() / f"{self._policy_filename()}.tests.json"
-        path, _selected = QFileDialog.getSaveFileName(
+        path, _selected = save_file_dialog(
             self, "Export cases", str(suggested), "JSON (*.json *.tests.json)"
         )
         if not path:
