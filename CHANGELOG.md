@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0] - 2026-11-25
+## [1.0.0] - 2026-11-26
 
 ### Added
 
@@ -14,8 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Policy Studio** — Open, create, and save policy files under the data directory; visual rule builder with action, decision, reason, and optional match columns; invariant default-deny row; live validation panel; raw JSON tab with two-way sync; policy simulator (action + params → decision, matched rule, risk badge); test runner with pass/fail rows and import/export of `*.tests.json`.
 - **Approval Queue** — Inbox with status filter and auto-refresh; detail pane with params, risk badges, and reviewer workflow; Approve / Reject via core API with audit hooks.
 - **Audit Trail** — Searchable, filterable event table; row detail; export filtered views (JSON, CSV, JSONL); providers metadata info strip (names/models only).
-- **Settings / About** — Data directory display, version info, dark/light theme toggle (persisted in `settings.json`; follows system on first run).
-- Entry points: `plumbgate-gui`, `python -m plumbgate.gui`.
+- **Settings / About** — Data directory display, version info, dark/light theme toggle (persisted in `settings.json`; follows system on first run), and a read-only **Providers** list (name, type, model, enabled) loaded from `~/.plumbnote/providers.json` with a Refresh button and a "None configured" empty state. Secrets are never read, stored, or shown.
+- Entry points: `plumbgate-gui`, `python -m plumbgate.gui`; `--version` prints the version and `--selftest` builds and closes the main window headlessly (exit code 0 on success).
 
 #### Core API 1.0.0
 
@@ -34,7 +34,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Packaging and CI
 
 - `pyproject.toml` version 1.0.0; optional extra `gui` (PySide6-Essentials); `dev` (pytest, PyInstaller); console and GUI entry points.
-- `build.ps1` — venv, install, core + offscreen GUI tests, PyInstaller onedir build.
-- GitHub Actions — core unittest on Python 3.8–3.12; offscreen GUI tests on Ubuntu and Windows; Windows PyInstaller smoke artifact.
+- `build.ps1` — venv, install, core + offscreen GUI tests, PyInstaller onedir build to `dist/PlumbGate/PlumbGate.exe` (multi-size Windows icon, bundled GUI resources), followed by `--version` and `--selftest` smoke checks.
+- GitHub Actions — core unittest on Python 3.8–3.12; offscreen GUI tests on Ubuntu and Windows; Windows PyInstaller build that launches the built exe (`--version` must print `1.0.0`, `--selftest` must exit 0) and uploads it as an artifact. The GUI and exe jobs always run, so a missing GUI fails CI.
+- `docs/RELEASE_CHECKLIST.md` — go/no-go list for releases, including a pre-release privacy and secrets scan; `scripts/capture_screenshots.py` regenerates privacy-scrubbed README screenshots (and refuses to capture if private paths appear in the widget text).
+
+### Changed
+
+- The decision CLI and the demo (`python demo/run.py`) are unchanged: same output, same exit codes.
+
+### Fixed
+
+- GUI tests tear down Qt timers and widgets cleanly, fixing a segfault at interpreter exit on Ubuntu (exit code 139) without masking the exit status.
+
+### Known limitations
+
+- Visual polish and accessibility work are not part of 1.0.0: table sizing in Policy Studio, sidebar icon contrast in the light theme, full keyboard navigation, screen-reader names, and high-DPI checks. README screenshots show the current UI.
+- The Windows executable is unsigned.
+- Provider data from `~/.plumbnote/providers.json` is display-only; PlumbGate does not call any provider.
 
 [1.0.0]: https://github.com/stepan4002/plumbgate/releases/tag/v1.0.0
