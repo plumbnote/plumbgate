@@ -207,7 +207,15 @@ class MainWindow(QMainWindow):
         except Exception:
             return
 
+    def stop_timers(self) -> None:
+        """Stop all polling timers owned by the window and its pages."""
+        for obj in (self, self.page_queue, self.page_audit):
+            timer = getattr(obj, "_timer", None)
+            if timer is not None and timer.isActive():
+                timer.stop()
+
     def closeEvent(self, event) -> None:
+        self.stop_timers()
         try:
             hex_value = bytes(self.saveGeometry().toHex()).decode("ascii")
             self.ctx.set_geometry_hex(hex_value)

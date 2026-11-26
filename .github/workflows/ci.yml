@@ -48,7 +48,6 @@ jobs:
           python -m pip install --upgrade pip
           pip install ".[gui,dev]"
       - name: Run offscreen GUI tests
-        if: hashFiles('tests_gui/*.py') != ''
         env:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest tests_gui -q
@@ -65,16 +64,32 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install ".[gui,dev]"
-      - name: Build PlumbGate with PyInstaller
-        if: hashFiles('plumbgate/gui/__main__.py') != ''
+      - name: Build and smoke-test PlumbGate with PyInstaller
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: |
           pyinstaller --noconfirm plumbgate.spec
-          if (!(Test-Path "dist/PlumbGate/PlumbGate.exe")) {
-            Write-Error "dist/PlumbGate/PlumbGate.exe not found"
+          $exe = "dist\PlumbGate\PlumbGate.exe"
+          if (!(Test-Path $exe)) {
+            Write-Error "$exe not found"
+            exit 1
+          }
+          $verOut = & $exe --version | Out-String
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "PlumbGate.exe --version failed with exit code $LASTEXITCODE"
+            exit 1
+          }
+          Write-Host "Version output: $verOut"
+          if ($verOut -notmatch "1\.0\.0") {
+            Write-Error "Expected '1.0.0' in version output, got: $verOut"
+            exit 1
+          }
+          & $exe --selftest
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "PlumbGate.exe --selftest failed with exit code $LASTEXITCODE"
             exit 1
           }
       - name: Upload Windows build artifact
-        if: hashFiles('dist/PlumbGate/PlumbGate.exe') != ''
         uses: actions/upload-artifact@v4
         with:
           name: PlumbGate-windows-onedir
