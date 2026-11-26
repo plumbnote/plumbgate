@@ -15,7 +15,17 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QLineEdit, QPushButton
+from PySide6.QtWidgets import (
+    QApplication,
+    QComboBox,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QPlainTextEdit,
+    QPushButton,
+    QStatusBar,
+    QTableWidget,
+)
 
 from plumbgate.approvals import ApprovalQueue
 from plumbgate.audit import AuditLog
@@ -125,23 +135,64 @@ def _populate_test_runner(window: MainWindow) -> None:
     studio.run_cases_clicked()
 
 
-def _grab(window: MainWindow, out_path: Path) -> None:
+def _assert_no_private_widget_text(window: MainWindow, real_data_dir: Path) -> None:
+    """Walk all rendered Qt text widgets before grab() to block path/username leaks."""
+    username = (os.environ.get("USERNAME") or os.environ.get("USER") or "").strip()
+    forbidden = [
+        "c:\\users",
+        "appdata",
+        "/users/",
+        str(real_data_dir).lower(),
+        str(real_data_dir.parent).lower(),
+    ]
+    if username and len(username) >= 3:
+        forbidden.append(username.lower())
+
+    texts: list[tuple[str, str]] = []
+    for lbl in window.findChildren(QLabel):
+        texts.append((lbl.objectName() or "QLabel", lbl.text()))
+    for edit in window.findChildren(QLineEdit):
+        texts.append((edit.objectName() or "QLineEdit", edit.text()))
+    for plain in window.findChildren(QPlainTextEdit):
+        texts.append((plain.objectName() or "QPlainTextEdit", plain.toPlainText()))
+    for sb in window.findChildren(QStatusBar):
+        texts.append((sb.objectName() or "QStatusBar", sb.currentMessage()))
+    for combo in window.findChildren(QComboBox):
+        texts.append((combo.objectName() or "QComboBox", combo.currentText()))
+    for lst in window.findChildren(QListWidget):
+        for i in range(lst.count()):
+            item = lst.item(i)
+            if item is not None:
+                texts.append((f"{lst.objectName() or 'QListWidget'}[{i}]", item.text()))
+    for tbl in window.findChildren(QTableWidget):
+        for r in range(tbl.rowCount()):
+            for c in range(tbl.columnCount()):
+                item = tbl.item(r, c)
+                if item is not None:
+                    texts.append((f"{tbl.objectName() or 'QTableWidget'}[{r},{c}]", item.text()))
+
+    for widget_name, text in texts:
+        lowered = (text or "").lower()
+        for bad in forbidden:
+            if bad and bad in lowered:
+                raise RuntimeError(
+                    f"Privacy check failed in widget {widget_name!r}: found {bad!r} in {text!r}"
+                )
+
+
+def _grab(window: MainWindow, out_path: Path, real_data_dir: Path) -> None:
     _scrub_paths(window)
     window.resize(1200, 760)
     window.show()
     QApplication.processEvents()
     QTest.qWait(40)
+    _assert_no_private_widget_text(window, real_data_dir)
     pixmap = window.grab()
     if pixmap.width() > TARGET_WIDTH:
         pixmap = pixmap.scaledToWidth(TARGET_WIDTH, Qt.SmoothTransformation)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     if not pixmap.save(str(out_path), "PNG", 0):
         raise RuntimeError(f"Failed to save {out_path}")
-    raw = out_path.read_bytes()
-    username = os.environ.get("USERNAME") or os.environ.get("USER") or ""
-    for forbidden in (b"C:\\Users", b"AppData", username.encode("utf-8") if username else b""):
-        if forbidden and forbidden.lower() in raw.lower():
-            raise RuntimeError(f"Privacy check failed: found {forbidden!r} in {out_path}")
 
 
 def main() -> int:
@@ -177,7 +228,7 @@ def main() -> int:
                 window.show_page(idx)
                 QApplication.processEvents()
                 out_file = OUT_DIR / f"{slug}_{theme}.png"
-                _grab(window, out_file)
+                _grab(window, out_file, data_dir)
                 print(f"Saved {out_file.relative_to(REPO_ROOT)} ({out_file.stat().st_size} bytes)")
 
             window.stop_timers()
