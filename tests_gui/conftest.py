@@ -63,6 +63,7 @@ def _cleanup_after_test(qapp):
 @pytest.fixture
 def data_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("PLUMBGATE_HOME", str(tmp_path))
+    monkeypatch.setenv("PLUMBNOTE_HOME", str(tmp_path / "plumbnote_home"))
     (tmp_path / "policies").mkdir(parents=True, exist_ok=True)
     return tmp_path
 

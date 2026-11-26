@@ -26,6 +26,7 @@ from plumbgate.audit import export_entries
 
 from plumbgate.gui.context import GuiContext
 from plumbgate.gui.health import jsonl_warning
+from plumbgate.gui.persist import bind_splitter
 from plumbgate.gui.widgets.banner import Banner
 
 
@@ -124,7 +125,7 @@ class AuditTrailPage(QWidget):
         self.btn_refresh.setToolTip("Reload the audit log (F5)")
         self.btn_export = QPushButton("Export…")
         self.btn_export.setObjectName("btnExport")
-        self.btn_export.setToolTip("Export the filtered view to JSON, CSV, or JSONL")
+        self.btn_export.setToolTip("Export the filtered view to JSON, CSV, Markdown, or JSONL")
         filters.addWidget(self.search, 2)
         filters.addWidget(self.event_filter)
         filters.addWidget(self.decision_filter)
@@ -158,6 +159,7 @@ class AuditTrailPage(QWidget):
         splitter.addWidget(self.detail)
         splitter.setStretchFactor(0, 3)
         splitter.setStretchFactor(1, 2)
+        bind_splitter(self.ctx, splitter, "audit")
         root.addWidget(splitter, 1)
 
         self.search.textChanged.connect(lambda _t: self.refresh(force=True))
@@ -169,6 +171,7 @@ class AuditTrailPage(QWidget):
         self.btn_refresh.clicked.connect(lambda: self.refresh(force=True))
         self.btn_export.clicked.connect(self.export_view)
         self.table.itemSelectionChanged.connect(self._show_selected)
+        self.ctx.providers_changed.connect(self._refresh_providers)
 
     def refresh(self, force: bool = False) -> None:
         path = self.ctx.audit_path()
@@ -239,7 +242,7 @@ class AuditTrailPage(QWidget):
             self,
             "Export audit view",
             suggested,
-            "JSON (*.json);;CSV (*.csv);;JSONL (*.jsonl)",
+            "JSON (*.json);;CSV (*.csv);;Markdown (*.md);;JSONL (*.jsonl)",
         )
         if not path:
             return
@@ -282,6 +285,8 @@ def _format_for(path: str, selected: str) -> str:
         return "jsonl"
     if suffix == ".csv":
         return "csv"
+    if suffix in (".md", ".markdown"):
+        return "md"
     if suffix == ".json":
         return "json"
     label = (selected or "").lower()
@@ -289,4 +294,6 @@ def _format_for(path: str, selected: str) -> str:
         return "jsonl"
     if "csv" in label:
         return "csv"
+    if "markdown" in label:
+        return "md"
     return "json"

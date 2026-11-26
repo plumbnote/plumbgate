@@ -96,7 +96,9 @@ Default data directory: `~/.plumbgate` (override with `PLUMBGATE_HOME`). Policie
 | `Ctrl+O` | Open a policy file in Policy Studio |
 | `F5` | Refresh the active page |
 | `Ctrl+F` | Focus search / filter input on the active page |
-| Theme toggle | Switch between System, Dark, and Light themes in Settings |
+| `Ctrl+K` | Command palette: jump to any page, switch theme, export, reload providers |
+| Theme toggle | Switch between System, Dark, and Light themes in Settings; optionally follows PlumbCenter's theme |
+| Remembered layout | Window geometry and splitter positions are restored on the next start |
 | Selectable metadata | Request IDs, data directory paths, and About text are mouse-selectable for copy/paste |
 | Tooltips & banners | Hover tooltips on controls; inline banners for missing or corrupt JSON files (never crash dialogs) |
 
@@ -112,6 +114,7 @@ PlumbGate can display configured provider **names, types, default models, and en
 - Strictly **read-only** — missing or malformed files are handled gracefully (`None configured`).
 - **Never reads, logs, stores, or displays secrets** — any key matching secret patterns (`api_key`, `token`, `secret`, `password`, `key`, `credential`, `auth`, `bearer`, `private`) is stripped immediately on load.
 - **Never accesses** the OS keyring, Windows Credential Manager, or DPAPI.
+- **Live reload** — while PlumbGate is open, changes to `providers.json` (and to `~/.plumbnote/settings.json`, whose `theme` PlumbGate follows unless you turn that off in Settings) are picked up within about a second. PlumbGate never writes to `~/.plumbnote`. Set `PLUMBNOTE_HOME` to use a different directory.
 
 ## CLI usage
 
@@ -134,7 +137,7 @@ python -m plumbgate approvals --queue queue.json reject <id> --reviewer bob --no
 # Run a command with policy enforcement
 python -m plumbgate run --policy policies/support-refunds.json --queue queue.json --audit audit.jsonl read_order -- python -c "print('ok')"
 
-# Export audit log (jsonl, json, or csv)
+# Export audit log (jsonl, json, csv, or md)
 python -m plumbgate audit export --audit audit.jsonl --format json
 ```
 
@@ -180,7 +183,7 @@ Append-only JSON Lines (`audit.jsonl`). Events recorded:
 - `executed` — Tool executed (`outcome`: `success` or `error`)
 - `blocked` — Tool blocked (denied or invalid/mismatched approval)
 
-Query and export filtered slices via the GUI **Audit Trail**, CLI (`audit export`), or Python (`AuditLog.query(...)` + `export_entries(...)`) in `jsonl`, `json`, or `csv` (fixed columns: `ts,event,action,decision,policy,request_id,reviewer,outcome,reason,params`).
+Query and export filtered slices via the GUI **Audit Trail**, CLI (`audit export`), or Python (`AuditLog.query(...)` + `export_entries(...)`) in `jsonl`, `json`, `csv`, or `md` (Markdown table report; fixed columns: `ts,event,action,decision,policy,request_id,reviewer,outcome,reason,params`).
 
 > **Note**: Params are logged as given. Do not pass secrets (API keys, tokens, passwords) inside tool call parameters.
 

@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Live PlumbCenter sync** — the app watches `~/.plumbnote/providers.json` and reloads Settings and the Audit Trail strip when it changes (also when the file is created or removed); a polling fallback covers filesystems that miss events. The `theme` in `~/.plumbnote/settings.json` is followed live and at startup, with a **Follow PlumbCenter theme** opt-out in Settings. PlumbGate still only reads these files; `PLUMBNOTE_HOME` overrides the directory.
+- **Command palette** (`Ctrl+K`) — filter and run any page, theme, refresh, save/open, export, or provider-reload command from the keyboard.
+- **Persistent layout** — splitter positions (Policy Studio, Approval Queue, Audit Trail) are saved in `settings.json` alongside window geometry.
+- **Markdown audit export** — `md` format for `audit export --format md`, `export_entries`, and the Audit Trail Export dialog (pipes and newlines escaped).
+- `release.yml` — pushing a `vX.Y.Z` tag runs the tests, builds and smoke-tests the Windows exe, and publishes a GitHub release with a zip and SHA-256 checksum. The tag must match the package version.
+- `CONTRIBUTING.md` and `SECURITY.md`.
+
 ## [1.0.0] - 2026-11-26
 
 ### Added

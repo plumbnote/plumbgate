@@ -1,0 +1,82 @@
+name: Release
+
+# Builds the Windows executable when a version tag is pushed and attaches it to a
+# GitHub release. Tags are created by maintainers only; nothing here runs on PRs.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  windows-exe:
+    name: Build Windows exe and publish release
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install ".[gui,dev]"
+      - name: Check tag matches the package version
+        shell: pwsh
+        run: |
+          $version = python -c "import plumbgate; print(plumbgate.__version__)"
+          if ("v$version" -ne $env:TAG) {
+            Write-Error "Tag $env:TAG does not match plumbgate.__version__ v$version"
+            exit 1
+          }
+      - name: Core tests
+        run: python -m unittest discover -s tests
+      - name: Offscreen GUI tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest tests_gui -q
+      - name: Build with PyInstaller
+        run: pyinstaller --noconfirm plumbgate.spec
+      - name: Smoke-test the exe
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $exe = "dist\PlumbGate\PlumbGate.exe"
+          if (!(Test-Path $exe)) { Write-Error "$exe not found"; exit 1 }
+          $out = (& $exe --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0) { Write-Error "--version failed"; exit 1 }
+          if ($out -notmatch [regex]::Escape($env:TAG.TrimStart("v"))) {
+            Write-Error "Unexpected --version output: $out"; exit 1
+          }
+          & $exe --selftest
+          if ($LASTEXITCODE -ne 0) { Write-Error "--selftest failed"; exit 1 }
+      - name: Package and checksum
+        shell: pwsh
+        run: |
+          $zip = "PlumbGate-$env:TAG-windows-x64.zip"
+          Compress-Archive -Path dist\PlumbGate -DestinationPath $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  $zip" | Out-File -Encoding ascii "$zip.sha256"
+          "ZIP=$zip" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PlumbGate-${{ github.ref_name }}-windows-x64
+          path: |
+            PlumbGate-*.zip
+            PlumbGate-*.zip.sha256
+      - name: Create GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create $env:TAG $env:ZIP "$env:ZIP.sha256" `
+            --title "PlumbGate $env:TAG" `
+            --notes "Windows build of PlumbGate $env:TAG. Unsigned: verify the SHA-256 in the .sha256 file. See CHANGELOG.md for details." `
+            --verify-tag

@@ -23,6 +23,7 @@ from plumbgate.approvals import ApprovalError, Request
 from plumbgate.risk import assess
 
 from plumbgate.gui.context import GuiContext
+from plumbgate.gui.persist import bind_splitter
 from plumbgate.gui.health import json_warning
 from plumbgate.gui.widgets.banner import Banner
 from plumbgate.gui.widgets.risk_badge import RiskBadge
@@ -77,6 +78,7 @@ class ApprovalQueuePage(QWidget):
         root.addLayout(filters)
 
         splitter = QSplitter()
+        bind_splitter(self.ctx, splitter, "queue")
         left = QWidget()
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(0, 0, 0, 0)

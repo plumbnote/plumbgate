@@ -106,7 +106,9 @@ def _parse_entry(raw: dict[str, Any], fallback_id: str = "") -> ProviderInfo | N
 
 def default_providers_path() -> Path:
     """Return the default read-only Plumbnote providers.json path."""
-    return Path.home() / ".plumbnote" / "providers.json"
+    from plumbgate.paths import plumbnote_dir
+
+    return plumbnote_dir() / "providers.json"
 
 
 def load_provider_metadata(path: str | Path | None = None) -> list[ProviderInfo]:

@@ -4,6 +4,7 @@ from __future__ import annotations
 import plumbgate
 from PySide6.QtCore import Qt, qVersion
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QFormLayout,
     QHBoxLayout,
@@ -56,7 +57,11 @@ class SettingsPage(QWidget):
         self.data_dir.setObjectName("dataDirLabel")
         self.data_dir.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.data_dir.setWordWrap(True)
+        self.sync_theme = QCheckBox("Follow PlumbCenter theme (~/.plumbnote/settings.json)")
+        self.sync_theme.setObjectName("syncThemeCheck")
+        self.sync_theme.setToolTip("When PlumbCenter changes its theme, PlumbGate follows. PlumbGate never writes to ~/.plumbnote.")
         form.addRow("Theme", self.theme_combo)
+        form.addRow("", self.sync_theme)
         form.addRow("Reviewer", self.reviewer)
         form.addRow("Data directory", self.data_dir)
         root.addLayout(form)
@@ -94,17 +99,16 @@ class SettingsPage(QWidget):
         self.reviewer.editingFinished.connect(self._on_reviewer)
         self.reviewer.textChanged.connect(self._on_reviewer_text)
         self.btn_refresh_providers.clicked.connect(self.refresh_providers)
+        self.sync_theme.toggled.connect(self.ctx.set_sync_plumbcenter_theme)
+        self.ctx.providers_changed.connect(self.refresh_providers)
+        self.ctx.theme_changed.connect(lambda _t: self._sync_theme_widgets())
 
     def refresh(self) -> None:
         if self.ctx.settings_warning:
             self.banner.show_warning(self.ctx.settings_warning)
         elif self.banner.property("level") == "warn":
             self.banner.clear_message()
-        preference = self.ctx.theme_preference()
-        index = next((i for i, (_label, value) in enumerate(_THEMES) if value == preference), 0)
-        self.theme_combo.blockSignals(True)
-        self.theme_combo.setCurrentIndex(index)
-        self.theme_combo.blockSignals(False)
+        self._sync_theme_widgets()
         if self.reviewer.text() != self.ctx.reviewer():
             self.reviewer.blockSignals(True)
             self.reviewer.setText(self.ctx.reviewer())
@@ -119,6 +123,16 @@ class SettingsPage(QWidget):
             "stored, or shown. Plumbnote. MIT license."
         )
         self.refresh_providers()
+
+    def _sync_theme_widgets(self) -> None:
+        preference = self.ctx.theme_preference()
+        index = next((i for i, (_label, value) in enumerate(_THEMES) if value == preference), 0)
+        self.theme_combo.blockSignals(True)
+        self.theme_combo.setCurrentIndex(index)
+        self.theme_combo.blockSignals(False)
+        self.sync_theme.blockSignals(True)
+        self.sync_theme.setChecked(self.ctx.sync_plumbcenter_theme())
+        self.sync_theme.blockSignals(False)
 
     def refresh_providers(self) -> None:
         """Reload read-only provider metadata without touching secrets or keyring."""

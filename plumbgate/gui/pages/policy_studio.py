@@ -31,6 +31,7 @@ from plumbgate.policy import Policy, PolicyError, ValidationIssue, run_cases, va
 from plumbgate.risk import assess
 
 from plumbgate.gui.context import GuiContext
+from plumbgate.gui.persist import bind_splitter
 from plumbgate.gui.widgets.banner import Banner
 from plumbgate.gui.widgets.risk_badge import RiskBadge
 
@@ -148,6 +149,7 @@ class PolicyStudioPage(QWidget):
         root.addWidget(self.tabs, 3)
 
         bottom = QSplitter()
+        bind_splitter(self.ctx, bottom, "policy_bottom")
         bottom.addWidget(self._build_simulator())
         bottom.addWidget(self._build_runner())
         bottom.setStretchFactor(0, 1)
