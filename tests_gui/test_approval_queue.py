@@ -80,7 +80,7 @@ def test_high_risk_confirm_gates_approve(ctx, qapp, monkeypatch):
     def _question(*_args, **_kwargs):
         return answers["value"]
 
-    monkeypatch.setattr("plumbgate.gui.pages.approval_queue.QMessageBox.question", _question)
+    monkeypatch.setattr("plumbgate.gui.pages.approval_queue.confirm_question", _question)
     page.findChild(QPushButton, "btnApprove").click()
     assert ApprovalQueue(ctx.queue_path()).get(request.id).status == "pending"
     answers["value"] = QMessageBox.StandardButton.Yes

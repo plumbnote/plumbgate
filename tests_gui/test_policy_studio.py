@@ -6,7 +6,6 @@ from pathlib import Path
 
 from PySide6.QtWidgets import (
     QComboBox,
-    QFileDialog,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -111,7 +110,7 @@ def test_save_and_import_cases_round_trip(ctx, qapp, monkeypatch, tmp_path):
     rules.cellWidget(0, 1).setCurrentText("allow")
     dest = ctx.policies_dir() / "refunds.json"
     monkeypatch.setattr(
-        "plumbgate.gui.pages.policy_studio.QFileDialog.getSaveFileName",
+        "plumbgate.gui.pages.policy_studio.save_file_dialog",
         lambda *args, **kwargs: (str(dest), "JSON (*.json)"),
     )
     assert page.save() is True
@@ -133,12 +132,7 @@ def test_save_and_import_cases_round_trip(ctx, qapp, monkeypatch, tmp_path):
         encoding="utf-8",
     )
     monkeypatch.setattr(
-        QFileDialog,
-        "getOpenFileName",
-        lambda *args, **kwargs: (str(cases_path), "JSON (*.json)"),
-    )
-    monkeypatch.setattr(
-        "plumbgate.gui.pages.policy_studio.QFileDialog.getOpenFileName",
+        "plumbgate.gui.pages.policy_studio.open_file_dialog",
         lambda *args, **kwargs: (str(cases_path), "JSON (*.json)"),
     )
     page.import_cases()
@@ -147,7 +141,7 @@ def test_save_and_import_cases_round_trip(ctx, qapp, monkeypatch, tmp_path):
     assert table.item(1, 0).text() == "nuke"
     export_path = tmp_path / "out.tests.json"
     monkeypatch.setattr(
-        "plumbgate.gui.pages.policy_studio.QFileDialog.getSaveFileName",
+        "plumbgate.gui.pages.policy_studio.save_file_dialog",
         lambda *args, **kwargs: (str(export_path), "JSON (*.json)"),
     )
     page.export_cases()

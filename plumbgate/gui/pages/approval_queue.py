@@ -27,6 +27,12 @@ from plumbgate.gui.health import json_warning
 from plumbgate.gui.widgets.banner import Banner
 from plumbgate.gui.widgets.risk_badge import RiskBadge
 
+
+def confirm_question(parent, title: str, text: str):
+    """Question dialog wrapper. Tests patch this, not QMessageBox."""
+    return QMessageBox.question(parent, title, text)
+
+
 _STATUSES = ("All", "Pending", "Approved", "Rejected", "Consumed")
 
 
@@ -355,5 +361,5 @@ class ApprovalQueuePage(QWidget):
             return True
         title = "Approve high-risk action?" if verb == "approve" else "Reject high-risk action?"
         detail = "\n".join(risk.reasons) or "This action looks high risk."
-        answer = QMessageBox.question(self, title, f"{request.action}\n\n{detail}")
+        answer = confirm_question(self, title, f"{request.action}\n\n{detail}")
         return answer == QMessageBox.StandardButton.Yes

@@ -28,6 +28,12 @@ from plumbgate.gui.context import GuiContext
 from plumbgate.gui.health import jsonl_warning
 from plumbgate.gui.widgets.banner import Banner
 
+
+def save_file_dialog(parent, title: str, start: str, file_filter: str):
+    """File dialog wrapper. Tests patch this, not QFileDialog."""
+    return QFileDialog.getSaveFileName(parent, title, start, file_filter)
+
+
 _COLUMNS = (
     "ts",
     "event",
@@ -229,7 +235,7 @@ class AuditTrailPage(QWidget):
 
     def export_view(self) -> None:
         suggested = str(self.ctx.data_dir / "audit-export.json")
-        path, selected = QFileDialog.getSaveFileName(
+        path, selected = save_file_dialog(
             self,
             "Export audit view",
             suggested,
