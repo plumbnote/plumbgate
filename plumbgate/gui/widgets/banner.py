@@ -1,0 +1,35 @@
+"""Inline status banner. Pages use this instead of error dialogs."""
+from __future__ import annotations
+
+from PySide6.QtWidgets import QLabel
+
+
+class Banner(QLabel):
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setObjectName("banner")
+        self.setWordWrap(True)
+        self.setProperty("level", "info")
+        self.hide()
+
+    def show_warning(self, text: str) -> None:
+        self._show(text, "warn")
+
+    def show_info(self, text: str) -> None:
+        self._show(text, "info")
+
+    def clear_message(self) -> None:
+        self.setText("")
+        self.hide()
+
+    def _show(self, text: str, level: str) -> None:
+        self.setProperty("level", level)
+        self.setText(text)
+        self.setVisible(True)
+        self._repolish()
+
+    def _repolish(self) -> None:
+        style = self.style()
+        style.unpolish(self)
+        style.polish(self)
+        self.update()

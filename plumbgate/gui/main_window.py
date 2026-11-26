@@ -1,0 +1,216 @@
+"""Main window: sidebar, stacked pages, theme, and pending badge."""
+from __future__ import annotations
+
+import plumbgate
+from PySide6.QtCore import QByteArray, QSize, Qt, QTimer
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QPushButton,
+    QStackedWidget,
+    QStatusBar,
+    QVBoxLayout,
+    QWidget,
+)
+
+from plumbgate.gui.context import GuiContext
+from plumbgate.gui.icons import app_icon, nav_icon
+from plumbgate.gui.pages.approval_queue import ApprovalQueuePage
+from plumbgate.gui.pages.audit_trail import AuditTrailPage
+from plumbgate.gui.pages.policy_studio import PolicyStudioPage
+from plumbgate.gui.pages.settings_page import SettingsPage
+from plumbgate.gui.theme import apply_theme
+
+
+class NavButton(QPushButton):
+    def __init__(self, text: str, kind: str, object_name: str, *, badge: bool = False, parent=None) -> None:
+        super().__init__(nav_icon(kind), text, parent)
+        self.setObjectName(object_name)
+        self.setProperty("nav", "true")
+        self.setCheckable(True)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setIconSize(QSize(18, 18))
+        self.setMinimumHeight(36)
+        self.badge: QLabel | None = None
+        if badge:
+            self.badge = QLabel(self)
+            self.badge.setObjectName("pendingBadge")
+            self.badge.hide()
+
+    def set_badge(self, count: int) -> None:
+        if self.badge is None:
+            return
+        if count > 0:
+            self.badge.setText(str(count))
+            self.badge.setVisible(True)
+        else:
+            self.badge.hide()
+        self._place_badge()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._place_badge()
+
+    def _place_badge(self) -> None:
+        if self.badge is None or not self.badge.isVisible():
+            return
+        self.badge.adjustSize()
+        x = max(0, self.width() - self.badge.width() - 10)
+        y = max(0, (self.height() - self.badge.height()) // 2)
+        self.badge.move(x, y)
+
+
+class MainWindow(QMainWindow):
+    """Native shell for the four PlumbGate pages."""
+
+    def __init__(self, ctx: GuiContext) -> None:
+        super().__init__()
+        self.ctx = ctx
+        self.setObjectName("mainWindow")
+        self.setWindowTitle("PlumbGate")
+        self.setWindowIcon(app_icon())
+        self.setMinimumSize(1000, 640)
+        self.resize(1200, 760)
+        self._build()
+        apply_theme(self._app(), ctx.resolved_theme())
+        self._restore_geometry()
+        self._install_shortcuts()
+        self._timer = QTimer(self)
+        self._timer.setInterval(1500)
+        self._timer.timeout.connect(self._poll)
+        self._timer.start()
+        self.show_page(0)
+        self._poll()
+
+    def _app(self):
+        from PySide6.QtWidgets import QApplication
+
+        return QApplication.instance()
+
+    def _build(self) -> None:
+        central = QWidget()
+        central.setObjectName("appRoot")
+        self.setCentralWidget(central)
+        root = QHBoxLayout(central)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+
+        sidebar = QWidget()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(220)
+        side = QVBoxLayout(sidebar)
+        side.setContentsMargins(12, 16, 12, 12)
+        side.setSpacing(6)
+        brand = QLabel("PlumbGate")
+        brand.setObjectName("brand")
+        tag = QLabel("Tool-call gate")
+        tag.setObjectName("brandTag")
+        side.addWidget(brand)
+        side.addWidget(tag)
+        side.addSpacing(8)
+
+        self.nav_policy = NavButton("Policy Studio", "policy", "navPolicyStudio")
+        self.nav_queue = NavButton("Approval Queue", "queue", "navApprovalQueue", badge=True)
+        self.nav_audit = NavButton("Audit Trail", "audit", "navAuditTrail")
+        self.nav_settings = NavButton("Settings", "settings", "navSettings")
+        self.nav_policy.setToolTip("Edit policies, simulate calls, run cases")
+        self.nav_queue.setToolTip("Review pending tool calls")
+        self.nav_audit.setToolTip("Search and export the audit log")
+        self.nav_settings.setToolTip("Theme, reviewer, and about")
+        self._nav_buttons = [self.nav_policy, self.nav_queue, self.nav_audit, self.nav_settings]
+        for button in self._nav_buttons:
+            side.addWidget(button)
+        side.addStretch(1)
+        root.addWidget(sidebar)
+
+        self.stack = QStackedWidget()
+        self.stack.setObjectName("pageStack")
+        self.page_policy = PolicyStudioPage(self.ctx, self.stack)
+        self.page_queue = ApprovalQueuePage(self.ctx, self.stack)
+        self.page_audit = AuditTrailPage(self.ctx, self.stack)
+        self.page_settings = SettingsPage(self.ctx, self.stack)
+        self._pages = [self.page_policy, self.page_queue, self.page_audit, self.page_settings]
+        for page in self._pages:
+            self.stack.addWidget(page)
+        root.addWidget(self.stack, 1)
+
+        for index, button in enumerate(self._nav_buttons):
+            button.clicked.connect(lambda _checked=False, i=index: self.show_page(i))
+
+        status = QStatusBar()
+        status.setObjectName("statusBar")
+        self.setStatusBar(status)
+        self.status_dir = QLabel(str(self.ctx.data_dir))
+        self.status_dir.setObjectName("statusDataDir")
+        self.status_dir.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.status_version = QLabel(f"v{plumbgate.__version__}")
+        self.status_version.setObjectName("statusVersion")
+        status.addWidget(self.status_dir, 1)
+        status.addPermanentWidget(self.status_version)
+
+    def show_page(self, index: int) -> None:
+        if not 0 <= index < len(self._pages):
+            return
+        self.stack.setCurrentIndex(index)
+        for button_index, button in enumerate(self._nav_buttons):
+            button.setChecked(button_index == index)
+        page = self._pages[index]
+        refresh = getattr(page, "refresh", None)
+        if callable(refresh):
+            refresh()
+
+    def current_page(self) -> QWidget:
+        return self.stack.currentWidget()
+
+    def _install_shortcuts(self) -> None:
+        self.shortcut_save = QShortcut(QKeySequence("Ctrl+S"), self)
+        self.shortcut_save.setObjectName("shortcutSave")
+        self.shortcut_save.setContext(Qt.WindowShortcut)
+        self.shortcut_save.activated.connect(lambda: self._call("save"))
+
+        self.shortcut_open = QShortcut(QKeySequence("Ctrl+O"), self)
+        self.shortcut_open.setObjectName("shortcutOpen")
+        self.shortcut_open.setContext(Qt.WindowShortcut)
+        self.shortcut_open.activated.connect(lambda: self._call("open_file"))
+
+        self.shortcut_refresh = QShortcut(QKeySequence("F5"), self)
+        self.shortcut_refresh.setObjectName("shortcutRefresh")
+        self.shortcut_refresh.setContext(Qt.WindowShortcut)
+        self.shortcut_refresh.activated.connect(lambda: self._call("refresh"))
+
+        self.shortcut_find = QShortcut(QKeySequence("Ctrl+F"), self)
+        self.shortcut_find.setObjectName("shortcutFind")
+        self.shortcut_find.setContext(Qt.WindowShortcut)
+        self.shortcut_find.activated.connect(lambda: self._call("focus_search"))
+
+    def _call(self, name: str) -> None:
+        page = self.current_page()
+        method = getattr(page, name, None)
+        if callable(method):
+            method()
+
+    def _poll(self) -> None:
+        try:
+            count = self.ctx.make_queue().pending_count()
+        except Exception:
+            count = 0
+        self.nav_queue.set_badge(count)
+
+    def _restore_geometry(self) -> None:
+        hex_value = self.ctx.geometry_hex()
+        if not hex_value:
+            return
+        try:
+            self.restoreGeometry(QByteArray.fromHex(hex_value.encode("ascii")))
+        except Exception:
+            return
+
+    def closeEvent(self, event) -> None:
+        try:
+            hex_value = bytes(self.saveGeometry().toHex()).decode("ascii")
+            self.ctx.set_geometry_hex(hex_value)
+        except Exception:
+            pass
+        super().closeEvent(event)
