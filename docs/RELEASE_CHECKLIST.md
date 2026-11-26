@@ -1,0 +1,146 @@
+# PlumbGate 1.0.0 — Release Readiness & Go/No-Go Checklist
+
+Use this checklist before tagging `v1.0.0` or publishing a GitHub release. Every **Go/No-Go** item must be verified green on `main`.
+
+> **Note:** Do **not** tag or publish a release without explicit sign-off from the project owner.
+
+---
+
+## 1. Automated Test Suite
+
+- [ ] **Core unit tests (stdlib-only, Python 3.8–3.12, no PySide6):**
+  ```sh
+  python -m unittest discover -s tests -v
+  ```
+  - All tests pass (zero errors, zero skipped core assertions).
+  - `tests/test_core_compat.py` confirms zero PySide6/PyQt imports in `plumbgate/*.py` and `from __future__ import annotations` present across all core modules.
+- [ ] **Policy decision tests (exit 0):**
+  ```sh
+  python -m plumbgate test policies/support-refunds.tests.json
+  ```
+- [ ] **Demo backwards compatibility (byte-identical stdout):**
+  ```sh
+  python demo/run.py
+  ```
+  Expected exact output:
+  ```text
+  read_order       allow
+  refund_order     request approval
+  delete_order     deny
+  ```
+- [ ] **Offscreen GUI tests (Ubuntu + Windows, Python 3.9+):**
+  ```sh
+  QT_QPA_PLATFORM=offscreen python -m pytest tests_gui -q
+  ```
+  - Must exit cleanly with code `0` on both Ubuntu and Windows (no teardown segfault / exit 139, no `os._exit` workarounds).
+
+---
+
+## 2. Windows Executable Build & Smoke Verification
+
+- [ ] **One-dir build via `build.ps1` (Windows PowerShell 5.1+):**
+  ```powershell
+  .\build.ps1
+  ```
+- [ ] **Executable & bundled resources exist:**
+  - `dist\PlumbGate\PlumbGate.exe` exists.
+  - `dist\PlumbGate\_internal\plumbgate\gui\resources\icon.ico` exists.
+  - Multi-size `icon.ico` (16, 24, 32, 48, 64, 256px) is embedded in `PlumbGate.exe`.
+- [ ] **CLI smoke flags on the built executable:**
+  ```powershell
+  .\dist\PlumbGate\PlumbGate.exe --version
+  # Expected: PlumbGate 1.0.0 (exit 0)
+
+  $env:QT_QPA_PLATFORM = "offscreen"
+  .\dist\PlumbGate\PlumbGate.exe --selftest
+  # Expected: exit 0
+  ```
+- [ ] **Real interactive window launch:**
+  - Double-click `dist\PlumbGate\PlumbGate.exe` (without `QT_QPA_PLATFORM=offscreen`).
+  - Confirm the main window opens with the PlumbGate icon, all 4 sidebar pages (**Policy Studio**, **Approval Queue**, **Audit Trail**, **Settings**) render cleanly, dark/light theme toggle works, and closing the window saves geometry and exits cleanly.
+
+---
+
+## 3. Clean-Machine Verification
+
+- [ ] Test the packaged ZIP on a clean Windows machine or VM **without Python or PySide6 installed**:
+  - Extract `PlumbGate-1.0.0-win64.zip`.
+  - Launch `PlumbGate.exe` (acknowledge Windows SmartScreen prompt if unsigned).
+  - Verify `~/.plumbgate` data directory is created automatically (`policies/`, `queue.json`, `audit.jsonl`, `settings.json`).
+  - Verify Policy Studio simulator, Approval Queue empty state, Audit Trail, and Settings (`None configured` when `~/.plumbnote/providers.json` is absent) all work without errors or missing-DLL popups.
+
+---
+
+## 4. Version, License & Documentation Consistency
+
+- [ ] `pyproject.toml`: `version = "1.0.0"`, `license = "MIT"`, `[project.gui-scripts] plumbgate-gui = "plumbgate.gui.app:main"`.
+- [ ] `plumbgate/__init__.py`: `__version__ == "1.0.0"`.
+- [ ] `PlumbGate.exe --version` prints `PlumbGate 1.0.0`.
+- [ ] `CHANGELOG.md` has a complete `[1.0.0]` Keep a Changelog entry.
+- [ ] `LICENSE` is MIT with `Copyright (c) 2026 Plumbnote`.
+- [ ] `README.md` screenshots (`assets/screenshots/*_{dark,light}.png`) render properly on GitHub and all CLI/demo/test commands work verbatim.
+
+---
+
+## 5. Security & Privacy Gate
+
+- [ ] **No secrets or internal files in git history or working tree:**
+  - Verify no API keys, tokens, credentials, or `.team/` files are tracked (`git ls-files .team` returns empty).
+- [ ] **Read-only provider metadata (`~/.plumbnote/providers.json`):**
+  - `plumbgate/providers.py` strips all secret-like keys (`api_key`, `token`, `secret`, `password`, `key`, `credential`, `auth`, `bearer`, `private`).
+  - Never accesses OS keyring, Windows Credential Manager, or DPAPI.
+  - Missing or corrupt `providers.json` never crashes the GUI (`None configured`).
+
+---
+
+## 6. CI Green on `main`
+
+- [ ] Confirm all GitHub Actions jobs on `main` HEAD are **green** (`gh run list --branch main --limit 1`):
+  - `Core tests (Python 3.8)`
+  - `Core tests (Python 3.9)`
+  - `Core tests (Python 3.10)`
+  - `Core tests (Python 3.11)`
+  - `Core tests (Python 3.12)`
+  - `GUI tests (ubuntu-latest)`
+  - `GUI tests (windows-latest)`
+  - `Windows PyInstaller smoke build` (artifact `PlumbGate-windows-onedir` uploaded)
+
+---
+
+## 7. Tag & GitHub Release Procedure (Run Only After Owner Approval)
+
+1. Ensure local `main` is clean and up to date with `origin/main`:
+   ```powershell
+   git checkout main
+   git pull --ff-only origin main
+   git status
+   ```
+2. Build and package the Windows release archive + SHA-256 checksum:
+   ```powershell
+   .\build.ps1
+   Compress-Archive -Path .\dist\PlumbGate\* -DestinationPath .\dist\PlumbGate-1.0.0-win64.zip -Force
+   $hash = (Get-FileHash .\dist\PlumbGate-1.0.0-win64.zip -Algorithm SHA256).Hash.ToLower()
+   "$hash  PlumbGate-1.0.0-win64.zip" | Set-Content -Encoding ascii .\dist\SHA256SUMS.txt
+   ```
+3. Create and push the annotated tag:
+   ```powershell
+   git tag -a v1.0.0 -m "PlumbGate 1.0.0"
+   git push origin v1.0.0
+   ```
+4. Publish the GitHub Release attaching the ZIP and checksum:
+   ```powershell
+   gh release create v1.0.0 `
+     --title "PlumbGate 1.0.0" `
+     --notes-file CHANGELOG.md `
+     .\dist\PlumbGate-1.0.0-win64.zip `
+     .\dist\SHA256SUMS.txt
+   ```
+
+---
+
+## 8. Known Limitations (1.0.0)
+
+- **Unsigned Windows binary:** `PlumbGate.exe` is not Authenticode-signed in 1.0.0; Windows SmartScreen may display an "Unknown publisher" prompt on first launch.
+- **Local file storage:** `queue.json` and `audit.jsonl` use atomic local file writes (`os.replace`) intended for single-machine, low-concurrency agent workflows rather than distributed multi-writer deployments.
+- **Python version split:** Core engine, CLI, and `demo/run.py` support **Python 3.8+**, whereas the optional PySide6 desktop GUI requires **Python 3.9+**.
+- **Read-only provider sync:** `~/.plumbnote/providers.json` is strictly read-only metadata for display; PlumbGate does not edit provider configs or read secrets/keyring.

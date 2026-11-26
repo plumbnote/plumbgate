@@ -4,7 +4,7 @@
 
 ![agent-governance](https://img.shields.io/badge/agent--governance-76E2AD?style=flat-square) ![approval-workflows](https://img.shields.io/badge/approval--workflows-76E2AD?style=flat-square) ![policy-as-code](https://img.shields.io/badge/policy--as--code-76E2AD?style=flat-square)
 
-**An approval policy for agent tool calls.** Which actions can a support agent take while resolving a refund? Follow a single ticket from an order lookup to a refund request. Each action gets a decision before a tool would run.
+**An approval policy engine and native desktop app for agent tool calls.** Which actions can a support agent take while resolving a refund? Follow a single ticket from an order lookup to a refund request. Each action gets a decision before a tool runs.
 
 ## See it run
 
@@ -31,25 +31,49 @@ delete_order     deny
 
 Allow an order lookup → Hold refunds for review → Deny an unlisted action.
 
-Add an action to the ticket and rerun it. An action absent from the policy gets a deny decision. The preview evaluates the policy locally. Live enforcement and approval collection are implemented.
+Add an action to the ticket and rerun it. An action absent from the policy gets a deny decision. The preview evaluates the policy locally. Live enforcement, approval collection, audit logging, and the native desktop app are all implemented.
 
 [Edit the sample input](demo/fixture.json) · [Inspect the demo source](demo/run.py)
 
-## Desktop app
+## Desktop app (1.0.0)
 
-PlumbGate 1.0 ships a **native desktop app** (PySide6, no web UI or localhost server). Four screens in the main window:
+PlumbGate 1.0.0 ships a **native PySide6 desktop app** (Qt 6 — no web UI, no localhost server, no QtWebEngine) with dark and light themes:
 
 | Screen | What you do |
 |--------|-------------|
-| **Policy Studio** | Edit policies: rule builder, live validation, JSON tab, simulator, and decision test runner. |
-| **Approval Queue** | Review pending tool-call requests; approve or reject with reviewer name and notes. |
-| **Audit Trail** | Search and filter audit events; export filtered views; read-only provider metadata strip. |
-| **Settings / About** | Data directory, version, dark/light theme. |
+| **Policy Studio** | Open/create/save policy files; visual rule builder with permanent `default: deny` invariant row; live validation panel; two-way raw JSON editor; action simulator with risk badge; decision test runner (`*.tests.json` import/export). |
+| **Approval Queue** | Auto-refreshing inbox with status filter and sidebar pending-count badge; pretty-printed params, selectable request ID, heuristic risk badge + reasons; reviewer name + note; one-click Approve / Reject writing directly to the core queue and audit log. |
+| **Audit Trail** | Searchable, filterable event table (event, decision, date range); full JSON row detail pane; export filtered views to JSON, CSV, or JSONL; read-only provider info strip. |
+| **Settings / About** | Theme switcher (System / Dark / Light persisted in `settings.json`), default reviewer, data directory path, version info, and read-only provider metadata list with Refresh. |
 
-Install the GUI extra (Python 3.9+):
+### Screenshots
+
+#### Policy Studio
+| Dark | Light |
+|------|-------|
+| ![Policy Studio — Dark](assets/screenshots/policy_studio_dark.png) | ![Policy Studio — Light](assets/screenshots/policy_studio_light.png) |
+
+#### Approval Queue
+| Dark | Light |
+|------|-------|
+| ![Approval Queue — Dark](assets/screenshots/approval_queue_dark.png) | ![Approval Queue — Light](assets/screenshots/approval_queue_light.png) |
+
+#### Audit Trail
+| Dark | Light |
+|------|-------|
+| ![Audit Trail — Dark](assets/screenshots/audit_trail_dark.png) | ![Audit Trail — Light](assets/screenshots/audit_trail_light.png) |
+
+#### Settings & About
+| Dark | Light |
+|------|-------|
+| ![Settings — Dark](assets/screenshots/settings_dark.png) | ![Settings — Light](assets/screenshots/settings_light.png) |
+
+### Install & launch the desktop app
+
+Requires Python 3.9+ for PySide6:
 
 ```sh
-pip install plumbgate[gui]
+pip install ".[gui]"
 ```
 
 Launch:
@@ -58,44 +82,60 @@ Launch:
 plumbgate-gui
 # or
 python -m plumbgate.gui
+# check version or run a headless self-test
+python -m plumbgate.gui --version
 ```
 
-Default data directory: `~/.plumbgate` (override with `PLUMBGATE_HOME`). Policies, queue, audit log, and settings live there.
+Default data directory: `~/.plumbgate` (override with `PLUMBGATE_HOME`). Policies (`policies/*.json`), approval queue (`queue.json`), audit log (`audit.jsonl`), and settings (`settings.json`) are stored locally there.
+
+### Accessibility & keyboard shortcuts
+
+| Shortcut / Feature | Action |
+|--------------------|--------|
+| `Ctrl+S` | Save current policy in Policy Studio |
+| `Ctrl+O` | Open a policy file in Policy Studio |
+| `F5` | Refresh the active page |
+| `Ctrl+F` | Focus search / filter input on the active page |
+| Theme toggle | Switch between System, Dark, and Light themes in Settings |
+| Selectable metadata | Request IDs, data directory paths, and About text are mouse-selectable for copy/paste |
+| Tooltips & banners | Hover tooltips on controls; inline banners for missing or corrupt JSON files (never crash dialogs) |
 
 ## Architecture
 
-- **Core** (`plumbgate` package, CLI, `demo/`) — **stdlib only**, Python **3.8+**. Policies, gate, approval queue, audit log, risk heuristics, paths, and read-only provider metadata.
-- **GUI** (`plumbgate.gui`) — optional **PySide6-Essentials** (`pip install plumbgate[gui]`). Calls the same core APIs; no separate enforcement server.
+- **Core (`plumbgate/*.py`, CLI, `demo/`)** — **Python 3.8+ standard library only**, zero GUI imports. Provides policy loading/validation/evaluation, heuristic risk assessment, atomic file-backed approval queue, append-only audit log with query/export, paths, and read-only provider metadata.
+- **Desktop GUI (`plumbgate/gui/`)** — Optional `PySide6-Essentials` extra (`pip install ".[gui]"`). Calls the exact same core Python APIs directly in-process.
 
-The desktop app may show **provider names and models** from `~/.plumbnote/providers.json` (read-only). It does **not** read API keys, tokens, passwords, or the system keyring—those keys are stripped and never logged or displayed.
+### Read-only provider metadata (`~/.plumbnote/providers.json`)
 
-## Install & CLI
+PlumbGate can display configured provider **names, types, default models, and enabled status** from `~/.plumbnote/providers.json` in Settings and the Audit Trail info strip.
 
-Core only (no GUI):
+- Strictly **read-only** — missing or malformed files are handled gracefully (`None configured`).
+- **Never reads, logs, stores, or displays secrets** — any key matching secret patterns (`api_key`, `token`, `secret`, `password`, `key`, `credential`, `auth`, `bearer`, `private`) is stripped immediately on load.
+- **Never accesses** the OS keyring, Windows Credential Manager, or DPAPI.
+
+## CLI usage
+
+Core works with **Python 3.8+ standard library only** (no `pip install` required from a source checkout):
 
 ```sh
-pip install plumbgate
-```
-
-```sh
-# Check an action against a policy
+# Check an action against a policy (exit codes: 0=allow, 3=request_approval, 4=deny)
 python -m plumbgate check --policy policies/support-refunds.json read_order
 python -m plumbgate check --policy policies/support-refunds.json refund_order
 python -m plumbgate check --policy policies/support-refunds.json delete_order
 
-# Run decision tests
+# Run decision tests (exit 0 if all pass, 1 if any fail)
 python -m plumbgate test policies/support-refunds.tests.json
 
 # Manage approval queue
 python -m plumbgate approvals --queue queue.json list
-python -m plumbgate approvals --queue queue.json approve <id> --reviewer alice
-python -m plumbgate approvals --queue queue.json reject <id> --reviewer bob
+python -m plumbgate approvals --queue queue.json approve <id> --reviewer alice --note "verified"
+python -m plumbgate approvals --queue queue.json reject <id> --reviewer bob --note "too risky"
 
 # Run a command with policy enforcement
-python -m plumbgate run --policy policies/support-refunds.json --queue queue.json --audit audit.log refund_order -- echo "refunded"
+python -m plumbgate run --policy policies/support-refunds.json --queue queue.json --audit audit.jsonl read_order -- python -c "print('ok')"
 
-# Export audit log
-python -m plumbgate audit export --audit audit.log --format json
+# Export audit log (jsonl, json, or csv)
+python -m plumbgate audit export --audit audit.jsonl --format json
 ```
 
 ## Policy format
@@ -114,168 +154,92 @@ Policies are JSON files with the following structure:
 }
 ```
 
-- **name**: Policy identifier (string)
-- **default**: Must be `"deny"` (default-deny is a hard invariant). If omitted, defaults to `"deny"`.
-- **rules**: Array of rule objects. Each rule has:
-  - **action**: Action name (string, required, unique)
-  - **decision**: One of `"allow"`, `"request_approval"`, `"deny"` (required)
-  - **reason**: Optional explanation (string)
-  - **match**: Optional dict of param → exact value; rule applies only if ALL params in the evaluated call equal them
+- **name**: Policy identifier (non-empty string).
+- **default**: Must be `"deny"` (default-deny is a hard invariant; defaults to `"deny"` if omitted).
+- **rules**: List of rule objects:
+  - **action**: Action name (non-empty string, unique per `match` signature).
+  - **decision**: One of `"allow"`, `"request_approval"`, `"deny"` (legacy `"request approval"` is accepted on load and normalized).
+  - **reason**: Optional explanation string.
+  - **match**: Optional object of parameter key → exact JSON primitive; rule matches only when all specified parameters equal those values.
 
-Decisions are exactly: `allow`, `request_approval`, `deny`. The legacy spelling `"request approval"` is accepted on load and normalized.
+Unlisted actions always evaluate to `deny` with reason `"no rule for action (default deny)"`.
 
-Unlisted actions → `deny` with reason `"no rule for action (default deny)"`.
+## Approval workflow
 
-## CLI commands
+1. Agent calls a guarded tool → policy returns `request_approval`.
+2. `Gate` submits a pending request to `ApprovalQueue` and raises `ApprovalRequired(request_id)`.
+3. A human reviews the request in the Desktop App (**Approval Queue**) or CLI (`approvals approve` / `reject`), recording reviewer name, timestamp, and optional note.
+4. Agent retries with `approval_id=request_id` → `Gate` verifies the SHA-256 `(action, params)` fingerprint matches, consumes the approval (single-use), and runs the tool.
 
-### `check` — Evaluate an action
+## Audit log
 
-```sh
-python -m plumbgate check --policy POLICY ACTION [--param k=v ...]
-```
+Append-only JSON Lines (`audit.jsonl`). Events recorded:
+- `decision` — Policy evaluation result
+- `approval_requested` — New approval request created
+- `approval_approved` / `approval_rejected` — Human review decision
+- `executed` — Tool executed (`outcome`: `success` or `error`)
+- `blocked` — Tool blocked (denied or invalid/mismatched approval)
 
-Prints: `ACTION  <decision>  (reason)`
+Query and export filtered slices via the GUI **Audit Trail**, CLI (`audit export`), or Python (`AuditLog.query(...)` + `export_entries(...)`) in `jsonl`, `json`, or `csv` (fixed columns: `ts,event,action,decision,policy,request_id,reviewer,outcome,reason,params`).
 
-Exit codes:
-- `0` — allow
-- `3` — request_approval
-- `4` — deny
-
-### `test` — Run decision tests
-
-```sh
-python -m plumbgate test TESTFILE
-```
-
-Test file format:
-
-```json
-{
-  "policy": "support-refunds.json",
-  "cases": [
-    {"action": "read_order", "expect": "allow"},
-    {"action": "refund_order", "expect": "request_approval"},
-    {"action": "delete_order", "expect": "deny"}
-  ]
-}
-```
-
-Prints PASS/FAIL per case and summary. Exit code `1` if any fail.
-
-### `approvals` — Manage approval queue
-
-```sh
-# List requests
-python -m plumbgate approvals --queue QUEUE.json list [--status pending|approved|rejected|consumed]
-
-# Approve a request
-python -m plumbgate approvals --queue QUEUE.json approve ID --reviewer NAME [--note "..."]
-
-# Reject a request
-python -m plumbgate approvals --queue QUEUE.json reject ID --reviewer NAME [--note "..."]
-```
-
-Optional `--audit AUDIT.log` logs the approval/rejection event.
-
-### `run` — Enforce policy around a command
-
-```sh
-python -m plumbgate run --policy POLICY --queue QUEUE --audit AUDIT [--approval-id ID] ACTION [--param k=v ...] -- COMMAND [ARGS...]
-```
-
-- `allow` → runs command, passes through exit code
-- `request_approval` → creates pending request, prints its ID, exits `3`
-- `--approval-id ID` → verifies+consumes approval then runs command
-- `deny` → exits `4`
-
-### `audit export` — Export audit log
-
-```sh
-python -m plumbgate audit export --audit AUDIT.log [--format jsonl|json|csv] [--out FILE]
-```
-
-Formats:
-- `jsonl` — JSON Lines (default)
-- `json` — JSON array
-- `csv` — Fixed columns: `ts,event,action,decision,policy,request_id,reviewer,outcome,reason,params`
+> **Note**: Params are logged as given. Do not pass secrets (API keys, tokens, passwords) inside tool call parameters.
 
 ## Library usage
 
 ```python
-from plumbgate import Policy, ApprovalQueue, AuditLog, Gate
+from plumbgate import Policy, ApprovalQueue, AuditLog, Gate, ApprovalRequired
 
 policy = Policy.load("policies/support-refunds.json")
 queue = ApprovalQueue("queue.json")
-audit = AuditLog("audit.log")
+audit = AuditLog("audit.jsonl")
 gate = Gate(policy, queue, audit)
 
-# Dry run
 decision = gate.check("refund_order", {"order_id": "123", "amount": 50})
 
-# Wrap a tool function
 @gate.guard("refund_order")
 def refund_tool(order_id: str, amount: int):
-    # Actually process refund
     return {"status": "refunded", "order_id": order_id}
 
-# Call it — will raise ApprovalRequired on first call
 try:
     refund_tool(order_id="123", amount=50)
-except ApprovalRequired as e:
-    print(f"Needs approval: {e.request_id}")
-
-# After approval, call with approval_id
-refund_tool(order_id="123", amount=50, approval_id=e.request_id)
+except ApprovalRequired as exc:
+    print(f"Needs approval: {exc.request_id}")
 ```
 
-### Exception types
+## Build from source & testing
 
-- `ApprovalRequired(request_id)` — Action needs approval; `request_id` is the pending request ID.
-- `Denied(decision)` — Action denied; `decision` is the `Decision` object.
+Run core tests (Python 3.8+, stdlib only):
 
-## Approval workflow
+```sh
+python -m unittest discover -s tests -v
+```
 
-1. Agent calls tool → `request_approval` decision
-2. `Gate` submits request to queue, raises `ApprovalRequired(request_id)`
-3. Human reviews → `approve` or `reject` via CLI, GUI, or library
-4. Agent retries with `approval_id=request_id` → `Gate` verifies fingerprint matches, consumes approval, executes tool
-5. Each approval is **single-use** and **bound to exact action+params** (via SHA256 fingerprint)
+Run offscreen GUI tests (Python 3.9+ with `.[gui,dev]`):
 
-## Audit log
+```sh
+QT_QPA_PLATFORM=offscreen python -m pytest tests_gui -q
+```
 
-Append-only JSON Lines. Events recorded:
-- `decision` — Policy evaluation result
-- `approval_requested` — New approval request created
-- `approval_approved` / `approval_rejected` — Human review
-- `executed` — Tool executed (outcome: `success` or `error`)
-- `blocked` — Tool blocked (deny or failed approval)
-
-Export to JSONL, JSON, or CSV. The GUI and `AuditLog.query` / `export_entries` support filtered exports.
-
-> **Note**: Params are logged as given. Callers should not pass secrets (API keys, tokens) in params.
-
-## Build from source
-
-On Windows, from the repository root:
+Build the standalone Windows desktop bundle (`dist/PlumbGate/PlumbGate.exe`) from PowerShell 5.1+:
 
 ```powershell
 .\build.ps1
 ```
 
-This creates a venv, installs `.[gui,dev]`, runs core and offscreen GUI tests, and builds a PyInstaller onedir bundle under `dist/PlumbGate/`.
+`build.ps1` creates/reuses `.venv`, installs `.[gui,dev]`, runs core + policy + offscreen GUI tests, builds `dist\PlumbGate\PlumbGate.exe` via `plumbgate.spec`, and smoke-tests `--version` and `--selftest`.
 
-Development tests:
+## Status & limitations
 
-```sh
-python -m unittest discover -s tests -v
-QT_QPA_PLATFORM=offscreen python -m pytest tests_gui -q
-```
+- **Windows executable signing**: `dist/PlumbGate/PlumbGate.exe` is currently unsigned, so Windows SmartScreen may show a warning on first run.
+- **Storage model**: Queue (`queue.json`) and audit log (`audit.jsonl`) are local file-backed JSON/JSONL files using atomic `os.replace` writes — designed for single-machine / low-concurrency local agent workflows, not distributed multi-writer deployments.
+- **Python versions**: Core engine, CLI, and `demo/run.py` support **Python 3.8+**. The PySide6 desktop GUI requires **Python 3.9+**.
+- **Provider sync**: `~/.plumbnote/providers.json` integration is intentionally **read-only metadata** (display only; never writes providers or reads secrets).
 
 ## Roadmap
 
 - [x] **Policy files and decision tests** — Load named policies and test how they handle unfamiliar actions.
 - [x] **Approval queue** — Bind each approval to one request and record who reviewed it.
 - [x] **Agent integration** — Enforce decisions at a supported tool boundary and export an audit record.
-- [x] **Native desktop app (1.0.0)** — Policy Studio, Approval Queue, Audit Trail, Settings/About with dark/light themes.
+- [x] **Native desktop app (1.0.0)** — Policy Studio, Approval Queue, Audit Trail, Settings/About with dark/light themes, Windows PyInstaller build, and read-only provider sync.
 
-Built by [Plumbnote](https://plumbnote.com).
+Licensed under the [MIT License](LICENSE). Built by [Plumbnote](https://plumbnote.com).
