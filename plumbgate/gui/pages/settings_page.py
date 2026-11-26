@@ -6,9 +6,11 @@ from PySide6.QtCore import Qt, qVersion
 from PySide6.QtWidgets import (
     QComboBox,
     QFormLayout,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
     QListWidget,
+    QPushButton,
     QVBoxLayout,
     QWidget,
 )
@@ -71,17 +73,27 @@ class SettingsPage(QWidget):
         self.about.setTextInteractionFlags(Qt.TextSelectableByMouse)
         root.addWidget(self.about)
 
-        providers_title = QLabel("Providers")
+        providers_header = QHBoxLayout()
+        providers_title = QLabel("Providers (read-only · ~/.plumbnote/providers.json)")
         providers_title.setObjectName("muted")
-        root.addWidget(providers_title)
+        self.btn_refresh_providers = QPushButton("Refresh")
+        self.btn_refresh_providers.setObjectName("refreshProvidersBtn")
+        self.btn_refresh_providers.setToolTip(
+            "Reload read-only provider metadata from ~/.plumbnote/providers.json (never reads secrets)"
+        )
+        providers_header.addWidget(providers_title)
+        providers_header.addStretch(1)
+        providers_header.addWidget(self.btn_refresh_providers)
+        root.addLayout(providers_header)
         self.providers = QListWidget()
         self.providers.setObjectName("providersList")
-        self.providers.setToolTip("Read-only names and models. Secrets are never displayed.")
+        self.providers.setToolTip("Read-only names, types, models, and enabled status. Secrets are never read or displayed.")
         root.addWidget(self.providers, 1)
 
         self.theme_combo.currentIndexChanged.connect(self._on_theme)
         self.reviewer.editingFinished.connect(self._on_reviewer)
         self.reviewer.textChanged.connect(self._on_reviewer_text)
+        self.btn_refresh_providers.clicked.connect(self.refresh_providers)
 
     def refresh(self) -> None:
         if self.ctx.settings_warning:
@@ -106,10 +118,14 @@ class SettingsPage(QWidget):
             "~/.plumbnote/providers.json for display only — secrets are never read, "
             "stored, or shown. Plumbnote. MIT license."
         )
+        self.refresh_providers()
+
+    def refresh_providers(self) -> None:
+        """Reload read-only provider metadata without touching secrets or keyring."""
         self.providers.clear()
         lines = self.ctx.provider_lines()
         if not lines:
-            self.providers.addItem("No provider metadata found")
+            self.providers.addItem("None configured")
         else:
             for line in lines:
                 self.providers.addItem(line)

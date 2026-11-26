@@ -30,7 +30,12 @@ class GuiContext(QObject):
     theme_changed = Signal(str)
     reviewer_changed = Signal(str)
 
-    def __init__(self, data_dir: str | Path | None = None, parent: QObject | None = None) -> None:
+    def __init__(
+        self,
+        data_dir: str | Path | None = None,
+        parent: QObject | None = None,
+        providers_path: str | Path | None = None,
+    ) -> None:
         super().__init__(parent)
         self._data_dir = Path(data_dir) if data_dir is not None else default_data_dir()
         ensure_data_dir(self._data_dir)
@@ -38,6 +43,7 @@ class GuiContext(QObject):
         self._queue = queue_path(self._data_dir)
         self._audit = audit_path(self._data_dir)
         self._settings_path = settings_path(self._data_dir)
+        self._providers_path = Path(providers_path) if providers_path is not None else None
         self._data: dict = {"theme": "system", "reviewer": "", "geometry": ""}
         self._extra: dict = {}
         self.settings_warning: str | None = self._load_settings()
@@ -112,16 +118,19 @@ class GuiContext(QObject):
 
         return AuditLog(self._audit)
 
-    def provider_lines(self) -> list[str]:
-        """Names, types, and models only. Never secrets or raw provider JSON."""
+    def load_providers(self) -> list:
+        """Load read-only provider metadata. Never reads secrets, keyring, or DPAPI."""
         from plumbgate.providers import load_provider_metadata
 
-        lines: list[str] = []
         try:
-            infos = load_provider_metadata()
+            return load_provider_metadata(self._providers_path)
         except Exception:
-            return lines
-        for info in infos:
+            return []
+
+    def provider_lines(self) -> list[str]:
+        """Names, types, models, and enabled state only. Never secrets or raw provider JSON."""
+        lines: list[str] = []
+        for info in self.load_providers():
             model = info.default_model or "no default model"
             state = "enabled" if info.enabled else "disabled"
             kind = info.type or "provider"
