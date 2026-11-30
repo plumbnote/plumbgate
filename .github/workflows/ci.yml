@@ -25,6 +25,8 @@ jobs:
         run: python -m plumbgate test policies/support-refunds.tests.json
       - name: Verify demo output
         run: python demo/run.py
+      - name: Dry-run the demo tool-call log
+        run: python -m plumbgate simulate --policy policies/support-refunds.json demo/calls.jsonl
 
   gui-tests:
     name: GUI tests (${{ matrix.os }})
@@ -51,6 +53,42 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest tests_gui -q
+
+  installer:
+    name: One-line installer (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run install.sh against this checkout
+        if: runner.os != 'Windows'
+        run: |
+          PLUMBGATE_SOURCE="file://$PWD" sh install.sh
+          export PATH="$HOME/.local/bin:$PATH"
+          plumbgate --version | grep -F "$(python -c 'import plumbgate; print(plumbgate.__version__)')"
+          plumbgate check --policy policies/support-refunds.json read_order
+          test -x "$HOME/.local/bin/plumbgate-gui"
+      - name: Run install.ps1 against this checkout
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:PLUMBGATE_SOURCE = "file:///" + ($PWD.Path -replace '\\', '/')
+          ./install.ps1
+          $bin = Join-Path $env:LOCALAPPDATA 'PlumbGate\bin'
+          $expected = (python -c "import plumbgate; print(plumbgate.__version__)").Trim()
+          $out = (& "$bin\plumbgate.exe" --version | Out-String).Trim()
+          if ($out -ne "plumbgate $expected") { Write-Error "unexpected --version: $out"; exit 1 }
+          & "$bin\plumbgate.exe" check --policy policies/support-refunds.json read_order
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (!(Test-Path "$bin\plumbgate-gui.exe")) { Write-Error "plumbgate-gui.exe missing"; exit 1 }
+          $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+          if (-not (($userPath -split ';') -contains $bin)) { Write-Error "bin dir not on user PATH"; exit 1 }
 
   pyinstaller-smoke:
     name: Windows PyInstaller smoke build
@@ -85,8 +123,9 @@ jobs:
             exit 1
           }
           Write-Host "Version output: $verOut"
-          if ($verOut -notmatch "1\.0\.0") {
-            Write-Error "Expected '1.0.0' in version output, got: $verOut"
+          $expected = (python -c "import plumbgate; print(plumbgate.__version__)").Trim()
+          if ($verOut -notmatch [regex]::Escape($expected)) {
+            Write-Error "Expected '$expected' in version output, got: $verOut"
             exit 1
           }
           & $exe --selftest

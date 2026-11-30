@@ -1,0 +1,5 @@
+{"action": "read_order", "params": {"order_id": "A-1001"}}
+{"action": "read_order", "params": {"order_id": "A-1002"}}
+{"tool": "refund_order", "arguments": {"order_id": "A-1001", "amount": 40}}
+{"action": "delete_order", "params": {"order_id": "A-1002"}}
+{"name": "send_email", "args": {"to": "customer@example.com"}}

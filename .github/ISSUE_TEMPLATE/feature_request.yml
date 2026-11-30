@@ -1,0 +1,15 @@
+name: Feature request
+description: Suggest a change to policies, approvals, the audit log, or the desktop app
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The agent workflow or review step this would help with.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like PlumbGate to do?

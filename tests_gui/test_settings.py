@@ -5,6 +5,7 @@ import json
 
 from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QListWidget, QPushButton
 
+from plumbgate import __version__
 from plumbgate.gui.context import GuiContext
 
 
@@ -21,7 +22,7 @@ def test_theme_toggle_persists(ctx, qapp):
     assert saved["theme"] == "light"
     reloaded = GuiContext(data_dir=ctx.data_dir)
     assert reloaded.theme_preference() == "light"
-    assert "1.0.0" in page.findChild(QLabel, "versionLabel").text()
+    assert __version__ in page.findChild(QLabel, "versionLabel").text()
     assert "secrets" in page.findChild(QLabel, "aboutText").text().lower()
 
 

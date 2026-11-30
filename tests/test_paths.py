@@ -12,8 +12,8 @@ from plumbgate import paths
 
 
 class TestPathsAndVersion(unittest.TestCase):
-    def test_version_is_1_0_0(self) -> None:
-        self.assertEqual(plumbgate.__version__, "1.0.0")
+    def test_version_is_semver(self) -> None:
+        self.assertRegex(plumbgate.__version__, r"^\d+\.\d+\.\d+$")
 
     def test_default_data_dir_without_env(self) -> None:
         with mock.patch.dict(os.environ, {}, clear=False):
