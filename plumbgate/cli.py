@@ -8,8 +8,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from . import __version__
 from .approvals import ApprovalError, ApprovalQueue
 from .audit import AuditLog
+from .batch import DECISIONS, export_batch_csv, load_tool_calls, simulate_batch
+from .diff import diff_policies, format_diff
 from .gate import ApprovalRequired, Denied, Gate
 from .policy import CaseResult, Policy, PolicyError, run_tests
 
@@ -159,8 +162,36 @@ def cmd_audit(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_simulate(args: argparse.Namespace) -> int:
+    """Replay a JSONL tool-call log against a policy. Nothing is executed or audited."""
+    policy = Policy.load(args.policy)
+    calls, skipped = load_tool_calls(args.calls)
+    result = simulate_batch(policy, calls, skipped)
+    print(f"{'action':<24} {'allow':>7} {'approval':>9} {'deny':>6}")
+    for action, counts in sorted(result.by_action().items()):
+        print(f"{action:<24} {counts['allow']:>7} {counts['request_approval']:>9} {counts['deny']:>6}")
+    totals = result.counts
+    print(f"{'TOTAL':<24} {totals['allow']:>7} {totals['request_approval']:>9} {totals['deny']:>6}")
+    for line, reason in result.skipped:
+        print(f"skipped line {line}: {reason}", file=sys.stderr)
+    if args.csv:
+        export_batch_csv(result, args.csv)
+    # --fail-on deny fails on deny only; --fail-on request_approval also fails on deny.
+    failing = DECISIONS[DECISIONS.index(args.fail_on):] if args.fail_on else ()
+    return 1 if any(totals[d] for d in failing) else 0
+
+
+def cmd_diff(args: argparse.Namespace) -> int:
+    """Show how NEW differs from OLD; exit 1 if anything differs (like diff)."""
+    calls = load_tool_calls(args.calls)[0] if args.calls else None
+    result = diff_policies(Policy.load(args.old), Policy.load(args.new), calls)
+    print(format_diff(result))
+    return 1 if result.changed else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="plumbgate", description="PlumbGate CLI")
+    parser.add_argument("--version", action="version", version=f"plumbgate {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     # check
@@ -215,6 +246,22 @@ def main(argv: list[str] | None = None) -> int:
     p_export.add_argument("--format", choices=["jsonl", "json", "csv", "md"], default="jsonl")
     p_export.add_argument("--out", help="Output file (default: stdout)")
     p_export.set_defaults(func=cmd_audit)
+
+    # simulate
+    p_sim = subparsers.add_parser("simulate", help="Replay a JSONL tool-call log against a policy (dry run)")
+    p_sim.add_argument("--policy", required=True, help="Policy file path")
+    p_sim.add_argument("calls", help="JSONL file: one {\"action\": ..., \"params\": {...}} per line")
+    p_sim.add_argument("--csv", help="Also write per-call results to this CSV file")
+    p_sim.add_argument("--fail-on", choices=["deny", "request_approval"],
+                       help="Exit 1 if any call gets this decision (request_approval also counts deny)")
+    p_sim.set_defaults(func=cmd_simulate)
+
+    # diff
+    p_diff = subparsers.add_parser("diff", help="Compare two policies")
+    p_diff.add_argument("old", help="Old policy file")
+    p_diff.add_argument("new", help="New policy file")
+    p_diff.add_argument("--calls", help="JSONL tool-call log: also list calls whose decision changes")
+    p_diff.set_defaults(func=cmd_diff)
 
     argv = list(sys.argv[1:] if argv is None else argv)
     # `run` takes the external command after a literal `--`; split it off before argparse

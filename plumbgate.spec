@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller spec for PlumbGate 1.0.0 native desktop application (Windows onedir)."""
+"""PyInstaller spec for PlumbGate native desktop application (Windows onedir)."""
 
 import os
 from pathlib import Path

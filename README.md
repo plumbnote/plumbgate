@@ -2,9 +2,33 @@
 
 ![PlumbGate — Gate an agent's next action](assets/logo.png)
 
-![agent-governance](https://img.shields.io/badge/agent--governance-76E2AD?style=flat-square) ![approval-workflows](https://img.shields.io/badge/approval--workflows-76E2AD?style=flat-square) ![policy-as-code](https://img.shields.io/badge/policy--as--code-76E2AD?style=flat-square)
+[![CI](https://github.com/stepan4002/plumbgate/actions/workflows/ci.yml/badge.svg)](https://github.com/stepan4002/plumbgate/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/stepan4002/plumbgate?style=flat-square&color=76E2AD)](https://github.com/stepan4002/plumbgate/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-76E2AD?style=flat-square)](LICENSE) ![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-76E2AD?style=flat-square) ![Zero dependencies core](https://img.shields.io/badge/core-zero%20dependencies-76E2AD?style=flat-square)
 
 **An approval policy engine and native desktop app for agent tool calls.** Which actions can a support agent take while resolving a refund? Follow a single ticket from an order lookup to a refund request. Each action gets a decision before a tool runs.
+
+- **Default-deny policies as JSON** — every tool call is `allow`, `request_approval`, or `deny`; anything not listed is denied.
+- **Human approvals bound to one exact call** — an approval covers one `(action, params)` fingerprint and is used once.
+- **Append-only audit log** — every decision, review, and execution, exportable to JSON, CSV, JSONL, or Markdown.
+- **Dry-run and diff before you ship** — replay a real tool-call log against a policy and see exactly which calls a policy change affects.
+- **Native desktop app** — Policy Studio, Approval Queue, and Audit Trail (Qt 6, no web server); the core is pure Python standard library.
+
+## Install
+
+**Windows** (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/stepan4002/plumbgate/main/install.ps1 | iex
+```
+
+**macOS / Linux**:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/stepan4002/plumbgate/main/install.sh | sh
+```
+
+Both need Python 3.9+. They install the latest release into a private virtualenv (`%LOCALAPPDATA%\PlumbGate` or `~/.local/share/plumbgate`), put `plumbgate` and `plumbgate-gui` on your PATH, and on Windows add a Start Menu shortcut. Read the scripts first if you like: [install.ps1](install.ps1), [install.sh](install.sh). Set `PLUMBGATE_VERSION=v1.1.0` to pin a version. To uninstall, delete that folder (plus `~/.local/bin/plumbgate*` or the `PlumbGatein` entry in your user PATH).
+
+Prefer pip? `pip install "plumbgate[gui] @ https://github.com/stepan4002/plumbgate/archive/refs/tags/v1.1.0.zip"`. A standalone Windows `.exe` is attached to each [release](https://github.com/stepan4002/plumbgate/releases).
 
 ## See it run
 
@@ -35,9 +59,9 @@ Add an action to the ticket and rerun it. An action absent from the policy gets 
 
 [Edit the sample input](demo/fixture.json) · [Inspect the demo source](demo/run.py)
 
-## Desktop app (1.0.0)
+## Desktop app
 
-PlumbGate 1.0.0 ships a **native PySide6 desktop app** (Qt 6 — no web UI, no localhost server, no QtWebEngine) with dark and light themes:
+PlumbGate ships a **native PySide6 desktop app** (Qt 6 — no web UI, no localhost server, no QtWebEngine) with dark and light themes:
 
 | Screen | What you do |
 |--------|-------------|
@@ -139,6 +163,13 @@ python -m plumbgate approvals --queue queue.json reject <id> --reviewer bob --no
 
 # Run a command with policy enforcement
 python -m plumbgate run --policy policies/support-refunds.json --queue queue.json --audit audit.jsonl read_order -- python -c "print('ok')"
+
+# Dry-run a JSONL tool-call log (nothing runs, nothing is audited); --fail-on gates CI
+python -m plumbgate simulate --policy policies/support-refunds.json demo/calls.jsonl --csv results.csv
+python -m plumbgate simulate --policy policies/support-refunds.json demo/calls.jsonl --fail-on deny
+
+# Diff two policies (exit 1 if they differ); --calls lists the calls whose decision changes
+python -m plumbgate diff old-policy.json policies/support-refunds.json --calls demo/calls.jsonl
 
 # Export audit log (jsonl, json, csv, or md)
 python -m plumbgate audit export --audit audit.jsonl --format json
@@ -247,5 +278,9 @@ Build the standalone Windows desktop bundle (`dist/PlumbGate/PlumbGate.exe`) fro
 - [x] **Approval queue** — Bind each approval to one request and record who reviewed it.
 - [x] **Agent integration** — Enforce decisions at a supported tool boundary and export an audit record.
 - [x] **Native desktop app (1.0.0)** — Policy Studio, Approval Queue, Audit Trail, Settings/About with dark/light themes, Windows PyInstaller build, and read-only provider sync.
+- [x] **1.1.0** — One-line installers, `simulate` and `diff` CLI commands, batch simulator, policy templates, undo/redo, command palette, live PlumbCenter sync.
+- [ ] Signed Windows executable.
+
+Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and report vulnerabilities via [SECURITY.md](SECURITY.md).
 
 Licensed under the [MIT License](LICENSE). Built by [Plumbnote](https://plumbnote.com).

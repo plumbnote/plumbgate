@@ -1,6 +1,6 @@
 [project]
 name = "plumbgate"
-version = "1.0.0"
+dynamic = ["version"]
 description = "An approval policy engine and native desktop app for agent tool calls"
 readme = "README.md"
 license = "MIT"
@@ -48,6 +48,9 @@ plumbgate-gui = "plumbgate.gui.app:main"
 [build-system]
 requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
+
+[tool.setuptools.dynamic]
+version = { attr = "plumbgate.__version__" }
 
 [tool.setuptools.packages.find]
 include = ["plumbgate*"]

@@ -7,8 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-30
+
 ### Added
 
+- **One-line installers** — `install.ps1` (Windows: `irm .../install.ps1 | iex`) and `install.sh` (macOS/Linux: `curl -fsSL .../install.sh | sh`) install a pinned release into a private virtualenv, put `plumbgate` and `plumbgate-gui` on PATH, and add a Start Menu shortcut on Windows. CI runs both installers on Ubuntu, macOS, and Windows.
+- **`plumbgate simulate`** — CLI bridge to the batch simulator: replay a JSONL tool-call log against a policy, print per-action allow / approval / deny totals, optionally write CSV, and `--fail-on deny|request_approval` to gate CI. Nothing is executed or audited.
+- **`plumbgate diff OLD NEW`** — policy diff: added, removed, and changed rules (keyed by action + match), rule-order changes, and with `--calls` every logged call whose decision changes. Exits 1 when the policies differ. Library API: `plumbgate.diff.diff_policies`.
+- `plumbgate --version`.
+- `demo/calls.jsonl` sample tool-call log.
 - **Live PlumbCenter sync** — the app watches `~/.plumbnote/providers.json` and reloads Settings and the Audit Trail strip when it changes (also when the file is created or removed); a polling fallback covers filesystems that miss events. The `theme` in `~/.plumbnote/settings.json` is followed live and at startup, with a **Follow PlumbCenter theme** opt-out in Settings. PlumbGate still only reads these files; `PLUMBNOTE_HOME` overrides the directory.
 - **Command palette** (`Ctrl+K`) — filter and run any page, theme, refresh, save/open, export, or provider-reload command from the keyboard.
 - **Persistent layout** — splitter positions (Policy Studio, Approval Queue, Audit Trail) are saved in `settings.json` alongside window geometry.
@@ -20,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Undo / Redo** (`Ctrl+Z`, `Ctrl+Y`, `Ctrl+Shift+Z`, toolbar buttons, command palette) for rule, decision, name, JSON, and template changes; typing collapses to one step.
 - **Batch Policy Simulator** — import a JSONL tool-call log, see decisions per call and a per-action breakdown, re-run live as the policy changes, export CSV (`plumbgate.batch`; spreadsheet formula characters are neutralised in exports). Unreadable lines are reported, not fatal.
 - Offscreen GUI regression tests for the above.
+
+### Changed
+
+- The package version is read from `plumbgate.__version__` (single source); tests, `build.ps1`, and CI compare against it instead of a hard-coded string.
 
 ## [1.0.0] - 2026-11-26
 
@@ -68,4 +79,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Windows executable is unsigned.
 - Provider data from `~/.plumbnote/providers.json` is display-only; PlumbGate does not call any provider.
 
+[Unreleased]: https://github.com/stepan4002/plumbgate/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/stepan4002/plumbgate/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/stepan4002/plumbgate/releases/tag/v1.0.0

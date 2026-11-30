@@ -1,6 +1,6 @@
-# PlumbGate 1.0.0 — Release Readiness & Go/No-Go Checklist
+# PlumbGate — Release Readiness & Go/No-Go Checklist
 
-Use this checklist before tagging `v1.0.0` or publishing a GitHub release. Every **Go/No-Go** item must be verified green on `main`.
+Use this checklist before tagging a `vX.Y.Z` release or publishing a GitHub release. Every **Go/No-Go** item must be verified green on `main`.
 
 > **Note:** Do **not** tag or publish a release without explicit sign-off from the project owner.
 

@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Build PlumbGate 1.0.0 native desktop app on Windows (venv, tests, PyInstaller onedir).
+    Build PlumbGate native desktop app on Windows (venv, tests, PyInstaller onedir).
 #>
 $ErrorActionPreference = "Stop"
 
@@ -55,8 +55,9 @@ try {
     $VerOut = (& $OutExe --version | Out-String).Trim()
     if ($LASTEXITCODE -ne 0) { throw "PlumbGate.exe --version failed with exit code $LASTEXITCODE" }
     Write-Host "[PlumbGate] Version output: $VerOut"
-    if ($VerOut -notmatch "1\.0\.0") {
-        throw "Expected '1.0.0' in --version output, got: $VerOut"
+    $Expected = (& $Python -c "import plumbgate; print(plumbgate.__version__)").Trim()
+    if ($VerOut -notmatch [regex]::Escape($Expected)) {
+        throw "Expected '$Expected' in --version output, got: $VerOut"
     }
 
     Write-Host "[PlumbGate] Smoke-testing PlumbGate.exe --selftest (offscreen)..."

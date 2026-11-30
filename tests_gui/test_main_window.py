@@ -5,6 +5,7 @@ import json
 
 from PySide6.QtWidgets import QLabel, QLineEdit, QPushButton, QWidget
 
+from plumbgate import __version__
 from plumbgate.approvals import ApprovalQueue
 from plumbgate.audit import AuditLog
 from tests_gui.conftest import grab
@@ -53,7 +54,7 @@ def test_navigation_badge_and_shortcuts(ctx, qapp):
     assert badge is not None
     assert badge.text() == "2"
     assert badge.isVisible()
-    assert window.findChild(QLabel, "statusVersion").text() == "v1.0.0"
+    assert window.findChild(QLabel, "statusVersion").text() == f"v{__version__}"
     assert str(ctx.data_dir) in window.findChild(QLabel, "statusDataDir").text()
 
     window.show_page(1)
