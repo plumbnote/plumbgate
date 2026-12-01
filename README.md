@@ -129,10 +129,42 @@ Default data directory: `~/.plumbgate` (override with `PLUMBGATE_HOME`). Policie
 | Selectable metadata | Request IDs, data directory paths, and About text are mouse-selectable for copy/paste |
 | Tooltips & banners | Hover tooltips on controls; inline banners for missing or corrupt JSON files (never crash dialogs) |
 
+## Configuration
+
+PlumbGate needs no API keys or secrets. Everything is local files plus a few optional environment variables:
+
+| Variable | Default | Used by |
+|---|---|---|
+| `PLUMBGATE_HOME` | `~/.plumbgate` | Data directory: policies, approval queue, audit log, settings |
+| `PLUMBNOTE_HOME` | `~/.plumbnote` | Read-only provider metadata and shared theme (see below) |
+| `PLUMBGATE_VERSION` | latest release tag | Installers: release tag to install |
+| `PLUMBGATE_SOURCE` | the tag's GitHub zip | Installers: any pip source (path, URL) to install instead |
+| `PLUMBGATE_INSTALL_DIR` | `%LOCALAPPDATA%\PlumbGate` / `~/.local/share/plumbgate` | Installers: where the private virtualenv goes |
+| `PLUMBGATE_BIN_DIR` | `~/.local/bin` | `install.sh`: where the commands are linked |
+
 ## Architecture
 
 - **Core (`plumbgate/*.py`, CLI, `demo/`)** — **Python 3.8+ standard library only**, zero GUI imports. Provides policy loading/validation/evaluation, heuristic risk assessment, atomic file-backed approval queue, append-only audit log with query/export, paths, and read-only provider metadata.
 - **Desktop GUI (`plumbgate/gui/`)** — Optional `PySide6-Essentials` extra (`pip install ".[gui]"`). Calls the exact same core Python APIs directly in-process.
+
+### Project structure
+
+```text
+plumbgate/            core engine (stdlib only)
+  policy.py           policy loading, validation, first-match evaluation, decision tests
+  gate.py             the gate an agent calls before running a tool
+  approvals.py        file-backed approval queue (one approval = one exact call)
+  audit.py            append-only JSONL audit log, query and export
+  batch.py, diff.py   tool-call log simulator and policy diff
+  cli.py              the `plumbgate` command
+  gui/                PySide6 desktop app (pages/, widgets/, resources/)
+policies/             example policy and its decision tests
+demo/                 zero-install demo (`python demo/run.py`) and a sample tool-call log
+tests/, tests_gui/    unittest core suite and offscreen pytest GUI suite
+scripts/              screenshot capture used for the README
+install.ps1, install.sh   one-line installers
+build.ps1, plumbgate.spec Windows exe build (PyInstaller)
+```
 
 ### Read-only provider metadata (`~/.plumbnote/providers.json`)
 
@@ -245,6 +277,13 @@ except ApprovalRequired as exc:
 
 ## Build from source & testing
 
+```sh
+git clone https://github.com/stepan4002/plumbgate.git
+cd plumbgate
+python -m venv .venv            # then activate it: .venv\Scripts\activate (Windows) or source .venv/bin/activate
+pip install -e ".[gui,dev]"     # core-only: pip install -e .
+```
+
 Run core tests (Python 3.8+, stdlib only):
 
 ```sh
@@ -278,9 +317,11 @@ Build the standalone Windows desktop bundle (`dist/PlumbGate/PlumbGate.exe`) fro
 - [x] **Approval queue** — Bind each approval to one request and record who reviewed it.
 - [x] **Agent integration** — Enforce decisions at a supported tool boundary and export an audit record.
 - [x] **Native desktop app (1.0.0)** — Policy Studio, Approval Queue, Audit Trail, Settings/About with dark/light themes, Windows PyInstaller build, and read-only provider sync.
-- [x] **1.1.1** — PyPI publishing, installer PATH fix.
 - [x] **1.1.0** — One-line installers, `simulate` and `diff` CLI commands, batch simulator, policy templates, undo/redo, command palette, live PlumbCenter sync.
+- [x] **1.1.1** — PyPI publishing, installer PATH fix.
 - [ ] Signed Windows executable.
+
+## Contributing
 
 Contributions are welcome: see [CONTRIBUTING.md](https://github.com/stepan4002/plumbgate/blob/main/CONTRIBUTING.md) and report vulnerabilities via [SECURITY.md](https://github.com/stepan4002/plumbgate/blob/main/SECURITY.md).
 

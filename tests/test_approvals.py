@@ -3,11 +3,10 @@ from __future__ import annotations
 
 import json
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
-from plumbgate.approvals import ApprovalError, ApprovalQueue, Request
+from plumbgate.approvals import ApprovalError, ApprovalQueue
 
 
 class TestApprovalQueue(unittest.TestCase):

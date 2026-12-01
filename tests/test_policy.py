@@ -11,7 +11,6 @@ from plumbgate.policy import (
     DENY,
     REQUEST_APPROVAL,
     CaseResult,
-    Decision,
     Policy,
     PolicyError,
     run_tests,

@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - README: the Windows uninstall path rendered as `PlumbGatein`; links and images now use absolute URLs so they also work on PyPI.
 - Build requirement raised to `setuptools>=77`, which the PEP 639 `license = "MIT"` field needs.
 
+### Changed
+
+- README: Configuration (environment variables), Project structure, from-source setup, and Contributing sections.
+- CI actions updated: `checkout` v7, `setup-python` v7, `upload-artifact` v7, `download-artifact` v8.
+- `.gitignore` also covers `.env` files, virtualenvs, OS files, and editor folders; unused imports removed.
+
 ## [1.1.0] - 2026-11-30
 
 ### Added
