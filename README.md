@@ -1,8 +1,8 @@
 # PlumbGate
 
-![PlumbGate — Gate an agent's next action](assets/logo.png)
+![PlumbGate — Gate an agent's next action](https://raw.githubusercontent.com/stepan4002/plumbgate/main/assets/logo.png)
 
-[![CI](https://github.com/stepan4002/plumbgate/actions/workflows/ci.yml/badge.svg)](https://github.com/stepan4002/plumbgate/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/stepan4002/plumbgate?style=flat-square&color=76E2AD)](https://github.com/stepan4002/plumbgate/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-76E2AD?style=flat-square)](LICENSE) ![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-76E2AD?style=flat-square) ![Zero dependencies core](https://img.shields.io/badge/core-zero%20dependencies-76E2AD?style=flat-square)
+[![CI](https://github.com/stepan4002/plumbgate/actions/workflows/ci.yml/badge.svg)](https://github.com/stepan4002/plumbgate/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/stepan4002/plumbgate?style=flat-square&color=76E2AD)](https://github.com/stepan4002/plumbgate/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-76E2AD?style=flat-square)](https://github.com/stepan4002/plumbgate/blob/main/LICENSE) ![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-76E2AD?style=flat-square) ![Zero dependencies core](https://img.shields.io/badge/core-zero%20dependencies-76E2AD?style=flat-square)
 
 **An approval policy engine and native desktop app for agent tool calls.** Which actions can a support agent take while resolving a refund? Follow a single ticket from an order lookup to a refund request. Each action gets a decision before a tool runs.
 
@@ -26,13 +26,13 @@ irm https://raw.githubusercontent.com/stepan4002/plumbgate/main/install.ps1 | ie
 curl -fsSL https://raw.githubusercontent.com/stepan4002/plumbgate/main/install.sh | sh
 ```
 
-Both need Python 3.9+. They install the latest release into a private virtualenv (`%LOCALAPPDATA%\PlumbGate` or `~/.local/share/plumbgate`), put `plumbgate` and `plumbgate-gui` on your PATH, and on Windows add a Start Menu shortcut. Read the scripts first if you like: [install.ps1](install.ps1), [install.sh](install.sh). Set `PLUMBGATE_VERSION=v1.1.0` to pin a version. To uninstall, delete that folder (plus `~/.local/bin/plumbgate*` or the `PlumbGatein` entry in your user PATH).
+Both need Python 3.9+. They install the latest release into a private virtualenv (`%LOCALAPPDATA%\PlumbGate` or `~/.local/share/plumbgate`), put `plumbgate` and `plumbgate-gui` on your PATH, and on Windows add a Start Menu shortcut. Read the scripts first if you like: [install.ps1](https://github.com/stepan4002/plumbgate/blob/main/install.ps1), [install.sh](https://github.com/stepan4002/plumbgate/blob/main/install.sh). Set `PLUMBGATE_VERSION=v1.1.1` to pin a version. To uninstall, delete that folder (plus `~/.local/bin/plumbgate*` or the `%LOCALAPPDATA%\PlumbGate\bin` entry in your user PATH).
 
-Prefer pip? `pip install "plumbgate[gui] @ https://github.com/stepan4002/plumbgate/archive/refs/tags/v1.1.0.zip"`. A standalone Windows `.exe` is attached to each [release](https://github.com/stepan4002/plumbgate/releases).
+Prefer pip? `pip install "plumbgate[gui] @ https://github.com/stepan4002/plumbgate/archive/refs/tags/v1.1.1.zip"`. A standalone Windows `.exe` is attached to each [release](https://github.com/stepan4002/plumbgate/releases).
 
 ## See it run
 
-![Animated terminal output from the included PlumbGate demo](assets/preview.gif)
+![Animated terminal output from the included PlumbGate demo](https://raw.githubusercontent.com/stepan4002/plumbgate/main/assets/preview.gif)
 
 From the repository root, run the preview with Python 3.8 or newer. It uses the standard library and a local fixture.
 
@@ -57,7 +57,7 @@ Allow an order lookup → Hold refunds for review → Deny an unlisted action.
 
 Add an action to the ticket and rerun it. An action absent from the policy gets a deny decision. The preview evaluates the policy locally. Live enforcement, approval collection, audit logging, and the native desktop app are all implemented.
 
-[Edit the sample input](demo/fixture.json) · [Inspect the demo source](demo/run.py)
+[Edit the sample input](https://github.com/stepan4002/plumbgate/blob/main/demo/fixture.json) · [Inspect the demo source](https://github.com/stepan4002/plumbgate/blob/main/demo/run.py)
 
 ## Desktop app
 
@@ -75,22 +75,22 @@ PlumbGate ships a **native PySide6 desktop app** (Qt 6 — no web UI, no localho
 #### Policy Studio
 | Dark | Light |
 |------|-------|
-| ![Policy Studio — Dark](assets/screenshots/policy_studio_dark.png) | ![Policy Studio — Light](assets/screenshots/policy_studio_light.png) |
+| ![Policy Studio — Dark](https://raw.githubusercontent.com/stepan4002/plumbgate/main/assets/screenshots/policy_studio_dark.png) | ![Policy Studio — Light](https://raw.githubusercontent.com/stepan4002/plumbgate/main/assets/screenshots/policy_studio_light.png) |
 
 #### Approval Queue
 | Dark | Light |
 |------|-------|
-| ![Approval Queue — Dark](assets/screenshots/approval_queue_dark.png) | ![Approval Queue — Light](assets/screenshots/approval_queue_light.png) |
+| ![Approval Queue — Dark](https://raw.githubusercontent.com/stepan4002/plumbgate/main/assets/screenshots/approval_queue_dark.png) | ![Approval Queue — Light](https://raw.githubusercontent.com/stepan4002/plumbgate/main/assets/screenshots/approval_queue_light.png) |
 
 #### Audit Trail
 | Dark | Light |
 |------|-------|
-| ![Audit Trail — Dark](assets/screenshots/audit_trail_dark.png) | ![Audit Trail — Light](assets/screenshots/audit_trail_light.png) |
+| ![Audit Trail — Dark](https://raw.githubusercontent.com/stepan4002/plumbgate/main/assets/screenshots/audit_trail_dark.png) | ![Audit Trail — Light](https://raw.githubusercontent.com/stepan4002/plumbgate/main/assets/screenshots/audit_trail_light.png) |
 
 #### Settings & About
 | Dark | Light |
 |------|-------|
-| ![Settings — Dark](assets/screenshots/settings_dark.png) | ![Settings — Light](assets/screenshots/settings_light.png) |
+| ![Settings — Dark](https://raw.githubusercontent.com/stepan4002/plumbgate/main/assets/screenshots/settings_dark.png) | ![Settings — Light](https://raw.githubusercontent.com/stepan4002/plumbgate/main/assets/screenshots/settings_light.png) |
 
 ### Install & launch the desktop app
 
@@ -278,9 +278,10 @@ Build the standalone Windows desktop bundle (`dist/PlumbGate/PlumbGate.exe`) fro
 - [x] **Approval queue** — Bind each approval to one request and record who reviewed it.
 - [x] **Agent integration** — Enforce decisions at a supported tool boundary and export an audit record.
 - [x] **Native desktop app (1.0.0)** — Policy Studio, Approval Queue, Audit Trail, Settings/About with dark/light themes, Windows PyInstaller build, and read-only provider sync.
+- [x] **1.1.1** — PyPI publishing, installer PATH fix.
 - [x] **1.1.0** — One-line installers, `simulate` and `diff` CLI commands, batch simulator, policy templates, undo/redo, command palette, live PlumbCenter sync.
 - [ ] Signed Windows executable.
 
-Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and report vulnerabilities via [SECURITY.md](SECURITY.md).
+Contributions are welcome: see [CONTRIBUTING.md](https://github.com/stepan4002/plumbgate/blob/main/CONTRIBUTING.md) and report vulnerabilities via [SECURITY.md](https://github.com/stepan4002/plumbgate/blob/main/SECURITY.md).
 
-Licensed under the [MIT License](LICENSE). Built by [Plumbnote](https://plumbnote.com).
+Licensed under the [MIT License](https://github.com/stepan4002/plumbgate/blob/main/LICENSE). Built by [Plumbnote](https://plumbnote.com).
