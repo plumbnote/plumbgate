@@ -2,10 +2,8 @@
 from __future__ import annotations
 
 import argparse
-import json
 import subprocess
 import sys
-from pathlib import Path
 from typing import Any
 
 from . import __version__
@@ -14,7 +12,7 @@ from .audit import AuditLog
 from .batch import DECISIONS, export_batch_csv, load_tool_calls, simulate_batch
 from .diff import diff_policies, format_diff
 from .gate import ApprovalRequired, Denied, Gate
-from .policy import CaseResult, Policy, PolicyError, run_tests
+from .policy import Policy, PolicyError, run_tests
 
 
 def _parse_params(param_list: list[str]) -> dict[str, Any]:
@@ -146,7 +144,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     except ApprovalRequired as e:
         print(e.request_id)
         return 3
-    except Denied as e:
+    except Denied:
         return 4
     except Exception as e:
         print(f"error: {e}", file=sys.stderr)

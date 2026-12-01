@@ -2,11 +2,11 @@
 #   irm https://raw.githubusercontent.com/stepan4002/plumbgate/main/install.ps1 | iex
 # Installs into a private virtualenv, puts `plumbgate` and `plumbgate-gui` on your user PATH,
 # and adds a Start Menu shortcut for the desktop app.
-# Overrides: PLUMBGATE_VERSION (tag, default v1.1.0), PLUMBGATE_SOURCE (any pip source),
+# Overrides: PLUMBGATE_VERSION (tag, default v1.1.1), PLUMBGATE_SOURCE (any pip source),
 #            PLUMBGATE_INSTALL_DIR.
 $ErrorActionPreference = 'Stop'
 
-$Version = if ($env:PLUMBGATE_VERSION) { $env:PLUMBGATE_VERSION } else { 'v1.1.0' }
+$Version = if ($env:PLUMBGATE_VERSION) { $env:PLUMBGATE_VERSION } else { 'v1.1.1' }
 $Source = if ($env:PLUMBGATE_SOURCE) { $env:PLUMBGATE_SOURCE } else { "https://github.com/stepan4002/plumbgate/archive/refs/tags/$Version.zip" }
 $InstallDir = if ($env:PLUMBGATE_INSTALL_DIR) { $env:PLUMBGATE_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'PlumbGate' }
 $Venv = Join-Path $InstallDir 'venv'
@@ -43,9 +43,16 @@ foreach ($tool in 'plumbgate.exe', 'plumbgate-gui.exe') {
     Copy-Item -Force (Join-Path $Venv "Scripts\$tool") $BinDir
 }
 
-$UserPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+# Read the raw registry value: [Environment]::GetEnvironmentVariable expands %VARS%, and writing
+# that back would silently rewrite the user's other PATH entries.
+$EnvKey = Get-Item 'HKCU:\Environment'
+$UserPath = [string]$EnvKey.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
 if (-not (($UserPath -split ';') -contains $BinDir)) {
-    [Environment]::SetEnvironmentVariable('Path', (@($UserPath, $BinDir) -ne '' -join ';'), 'User')
+    $NewPath = (@($UserPath.TrimEnd(';'), $BinDir) | Where-Object { $_ }) -join ';'
+    Set-ItemProperty -Path 'HKCU:\Environment' -Name 'Path' -Value $NewPath -Type ExpandString
+    # Setting any user variable broadcasts WM_SETTINGCHANGE, so new terminals see the new PATH.
+    [Environment]::SetEnvironmentVariable('PLUMBGATE_PATH_REFRESH', '1', 'User')
+    [Environment]::SetEnvironmentVariable('PLUMBGATE_PATH_REFRESH', $null, 'User')
     Say "added $BinDir to your user PATH (open a new terminal to use it)"
 }
 $env:Path = "$BinDir;$env:Path"

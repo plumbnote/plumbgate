@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-01
+
+### Added
+
+- `publish.yml` — version tags are built and uploaded to PyPI with trusted publishing (no stored token).
+
+### Fixed
+
+- `install.ps1` no longer expands `%VARIABLES%` in your other user PATH entries when it adds its own folder; it reads and writes the raw registry value.
+- README: the Windows uninstall path rendered as `PlumbGatein`; links and images now use absolute URLs so they also work on PyPI.
+- Build requirement raised to `setuptools>=77`, which the PEP 639 `license = "MIT"` field needs.
+
+### Changed
+
+- README: Configuration (environment variables), Project structure, from-source setup, and Contributing sections.
+- CI actions updated: `checkout` v7, `setup-python` v7, `upload-artifact` v7, `download-artifact` v8.
+- `.gitignore` also covers `.env` files, virtualenvs, OS files, and editor folders; unused imports removed.
+
 ## [1.1.0] - 2026-11-30
 
 ### Added
@@ -79,6 +97,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Windows executable is unsigned.
 - Provider data from `~/.plumbnote/providers.json` is display-only; PlumbGate does not call any provider.
 
-[Unreleased]: https://github.com/stepan4002/plumbgate/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/stepan4002/plumbgate/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/stepan4002/plumbgate/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/stepan4002/plumbgate/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/stepan4002/plumbgate/releases/tag/v1.0.0

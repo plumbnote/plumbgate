@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from plumbgate.audit import AuditLog
-from plumbgate.policy import Policy, PolicyError, run_cases, validate_policy_dict
+from plumbgate.policy import Policy, run_cases, validate_policy_dict
 from plumbgate.providers import load_provider_metadata
 from plumbgate.risk import assess
 

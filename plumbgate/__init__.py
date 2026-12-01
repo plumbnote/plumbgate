@@ -30,7 +30,7 @@ from .policy import (
 from .providers import ProviderInfo, load_provider_metadata
 from .risk import Risk, assess
 
-__version__ = "1.1.0"
+__version__ = "1.1.1"
 
 __all__ = [
     "__version__",
