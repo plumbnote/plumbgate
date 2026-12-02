@@ -325,4 +325,9 @@ Build the standalone Windows desktop bundle (`dist/PlumbGate/PlumbGate.exe`) fro
 
 Contributions are welcome: see [CONTRIBUTING.md](https://github.com/stepan4002/plumbgate/blob/main/CONTRIBUTING.md) and report vulnerabilities via [SECURITY.md](https://github.com/stepan4002/plumbgate/blob/main/SECURITY.md).
 
+## More from Plumbnote
+
+- **[PlumbCheck](https://github.com/stepan4002/plumbcheck)**: unit tests for AI agent tool calls. PlumbGate enforces approvals at runtime; PlumbCheck proves in CI that the agent asks for them.
+- All projects: [github.com/stepan4002](https://github.com/stepan4002) · [plumbnote.com](https://plumbnote.com)
+
 Licensed under the [MIT License](https://github.com/stepan4002/plumbgate/blob/main/LICENSE). Built by [Plumbnote](https://plumbnote.com).
