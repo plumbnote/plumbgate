@@ -116,8 +116,8 @@ def run_proxy(
             reply = handle_line(gate, line, to_server)
             if reply is not None:
                 to_client(json.dumps(reply, separators=(",", ":")).encode("utf-8") + b"\n")
-    except BrokenPipeError:
-        pass  # the server exited
+    except OSError:
+        pass  # the server exited (BrokenPipeError, or EINVAL on Windows)
     finally:
         try:
             child.stdin.close()

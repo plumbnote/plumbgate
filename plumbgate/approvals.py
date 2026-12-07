@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import uuid
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, fields
@@ -133,7 +134,15 @@ class ApprovalQueue:
             json.dump(data, f, separators=(",", ":"))
             f.flush()
             os.fsync(f.fileno())
-        os.replace(temp_path, self.path)
+        for attempt in range(50):
+            try:
+                os.replace(temp_path, self.path)
+                return
+            except PermissionError:
+                # Windows: a reader outside the lock (e.g. the desktop app polling) has the file open.
+                if attempt == 49:
+                    raise
+                time.sleep(0.02)
 
     def submit(
         self,

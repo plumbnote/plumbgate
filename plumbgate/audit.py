@@ -229,7 +229,8 @@ class AuditLog:
         if not self.path.exists():
             return result
         try:
-            lines = self.path.read_bytes().splitlines()
+            with file_lock(self.path):  # never read a line that is still being appended
+                lines = self.path.read_bytes().splitlines()
         except OSError as e:
             result.problems.append(f"cannot read {self.path}: {e}")
             return result
