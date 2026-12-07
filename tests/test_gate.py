@@ -161,7 +161,7 @@ class TestGate(unittest.TestCase):
         consumed = self.queue.get(req.id)
         self.assertEqual(consumed.status, "consumed")
 
-    def test_wrap_approval_audits_approval_approved_and_executed(self):
+    def test_wrap_approval_audits_approval_consumed_and_executed(self):
         def tool_fn(**kwargs):
             return "ok"
 
@@ -170,10 +170,10 @@ class TestGate(unittest.TestCase):
         self.gate.wrap(tool_fn, "refund_order")(order_id="123", amount=50, approval_id=req.id)
         with self.audit.path.open() as f:
             lines = f.readlines()
-        # decision + approval_approved + executed
+        # decision + approval_consumed + executed
         self.assertEqual(len(lines), 3)
         appr = json.loads(lines[1])
-        self.assertEqual(appr["event"], "approval_approved")
+        self.assertEqual(appr["event"], "approval_consumed")
         exec_entry = json.loads(lines[2])
         self.assertEqual(exec_entry["event"], "executed")
         self.assertEqual(exec_entry["outcome"], "success")
