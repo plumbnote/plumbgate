@@ -2,7 +2,7 @@ name: Publish to PyPI
 
 # Builds the sdist and wheel for a version tag and uploads them to PyPI with trusted
 # publishing (OIDC), so no API token is stored in the repository.
-# One-time setup on pypi.org: add a trusted publisher for owner `stepan4002`, repository
+# One-time setup on pypi.org (founder-side, still pending): add a trusted publisher for owner `plumbnote`, repository
 # `plumbgate`, workflow `publish.yml`, environment `pypi`.
 on:
   push:

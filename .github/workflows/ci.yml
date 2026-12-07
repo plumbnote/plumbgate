@@ -6,25 +6,37 @@ on:
   pull_request:
     branches: ["main"]
 
+permissions:
+  contents: read
+
 jobs:
   core-tests:
-    name: Core tests (Python ${{ matrix.python-version }})
-    runs-on: ubuntu-22.04
+    name: Core tests (Python ${{ matrix.python-version }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-22.04]
         python-version: ["3.8", "3.9", "3.10", "3.11", "3.12"]
+        include:
+          # File locking differs per OS (flock vs msvcrt); run the race tests on both.
+          - os: windows-latest
+            python-version: "3.12"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Run core unittest suite (stdlib only, no PySide6)
+      - name: Run core unittest suite (stdlib only, no PySide6; includes adversarial, race and MCP proxy tests)
         run: python -m unittest discover -s tests -v
       - name: Run policy decision tests
         run: python -m plumbgate test policies/support-refunds.tests.json
-      - name: Verify demo output
+      - name: Lint the example policy for unreachable rules
+        run: python -m plumbgate lint policies/support-refunds.json
+      - name: Run the end-to-end demo (self-checking)
         run: python demo/run.py
+      - name: Run the integration example
+        run: python examples/agent_tool_loop.py
       - name: Dry-run the demo tool-call log
         run: python -m plumbgate simulate --policy policies/support-refunds.json demo/calls.jsonl
 
