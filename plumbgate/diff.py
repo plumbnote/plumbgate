@@ -55,7 +55,7 @@ def diff_policies(old: Policy, new: Policy, calls: list[ToolCall] | None = None)
         other = new_rules.get(key)
         if other is None:
             result.rules.append(RuleChange("removed", rule["action"], rule.get("match"), rule, None))
-        elif (rule["decision"], rule["reason"]) != (other["decision"], other["reason"]):
+        elif any(rule.get(k) != other.get(k) for k in ("decision", "reason", "params")):
             result.rules.append(RuleChange("changed", rule["action"], rule.get("match"), rule, other))
     for key, rule in new_rules.items():
         if key not in old_rules:
@@ -63,7 +63,7 @@ def diff_policies(old: Policy, new: Policy, calls: list[ToolCall] | None = None)
     shared = [k for k in old_rules if k in new_rules]
     result.reordered = shared != [k for k in new_rules if k in old_rules]
     for call in calls or []:
-        before = old.evaluate(call.action, call.params).decision
+        before = old.evaluate(call.action, call.params).decision  # includes parameter validation
         after = new.evaluate(call.action, call.params).decision
         if before != after:
             result.decisions.append(DecisionChange(call.line, call.action, call.params, before, after))
@@ -81,6 +81,8 @@ def format_diff(result: PolicyDiff) -> str:
             detail = f"{change.old['decision']} -> {change.new['decision']}"
             if change.old["reason"] != change.new["reason"]:
                 detail += f"  (reason: {change.old['reason']!r} -> {change.new['reason']!r})"
+            if change.old.get("params") != change.new.get("params"):
+                detail += "  (parameter constraints changed)"
         else:
             rule = change.new if change.kind == "added" else change.old
             assert rule is not None
