@@ -4,11 +4,18 @@ from __future__ import annotations
 import json
 import os
 import uuid
-from dataclasses import dataclass, asdict
-from datetime import datetime, timezone
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass, fields
+from datetime import datetime, timedelta, timezone
 from hashlib import sha256
+from hmac import compare_digest
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
+
+from ._lock import LockTimeout, file_lock
+
+DEFAULT_TTL_SECONDS = 3600.0  # a request (pending or approved) expires this long after it is submitted
+OPEN_STATUSES = ("pending", "approved")
 
 
 class ApprovalError(Exception):
@@ -30,44 +37,94 @@ class Request:
     reviewed_at: str | None
     note: str | None
     consumed_at: str | None
+    expires_at: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Request:
-        return cls(**data)
+        known = {f.name for f in fields(cls)}
+        return cls(**{k: v for k, v in data.items() if k in known})
 
 
 def _canonical_fingerprint(action: str, params: dict[str, Any]) -> str:
     """Compute SHA256 of canonical JSON of {action, params} with sorted keys."""
-    canonical = json.dumps({"action": action, "params": params}, sort_keys=True, separators=(",", ":"))
+    try:
+        canonical = json.dumps(
+            {"action": action, "params": params}, sort_keys=True, separators=(",", ":"), allow_nan=False
+        )
+    except (TypeError, ValueError) as e:
+        raise ApprovalError(f"action/params are not valid JSON data: {e}") from e
     return sha256(canonical.encode("utf-8")).hexdigest()
+
+
+fingerprint = _canonical_fingerprint
+
+
+def _iso(dt: datetime) -> str:
+    return dt.isoformat().replace("+00:00", "Z")
+
+
+def _parse_iso(value: str) -> datetime:
+    dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
 def _utc_now_iso() -> str:
     """Current UTC time as ISO-8601 with 'Z' suffix."""
-    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    return _iso(datetime.now(timezone.utc))
 
 
 class ApprovalQueue:
-    """File-backed approval queue with atomic writes."""
+    """File-backed approval queue. Every operation holds a cross-process file lock,
+    so approve / cancel / consume are atomic across threads and processes."""
 
-    def __init__(self, path: str | Path) -> None:
+    def __init__(self, path: str | Path, ttl_seconds: float = DEFAULT_TTL_SECONDS) -> None:
         self.path = Path(path)
+        self.ttl_seconds = ttl_seconds
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        if not self.path.exists():
-            self._write({"requests": []})
+        with self._lock():
+            if not self.path.exists():
+                self._write({"requests": []})
 
-    def _read(self) -> dict[str, list[dict[str, Any]]]:
+    @contextmanager
+    def _lock(self) -> Iterator[None]:
+        try:
+            with file_lock(self.path):
+                yield
+        except LockTimeout as e:
+            raise ApprovalError(f"approval queue is busy: {e}") from e
+
+    def _read(self, strict: bool = False) -> dict[str, list[dict[str, Any]]]:
+        """Load the queue. ``strict`` (used before any write) refuses a corrupt file
+        instead of treating it as empty, so a write can never wipe existing requests."""
         try:
             with self.path.open("r", encoding="utf-8") as f:
                 data = json.load(f)
-        except (json.JSONDecodeError, OSError):
-            data = {"requests": []}
-        if not isinstance(data, dict) or "requests" not in data:
+            if not isinstance(data, dict) or not isinstance(data.get("requests"), list):
+                raise ValueError("expected an object with a 'requests' list")
+        except FileNotFoundError:
             return {"requests": []}
+        except (ValueError, OSError) as e:  # JSONDecodeError and UnicodeDecodeError are ValueErrors
+            if strict:
+                raise ApprovalError(f"queue file {self.path} is corrupt; refusing to overwrite it ({e})") from e
+            return {"requests": []}
+        now = datetime.now(timezone.utc)
+        for req in data["requests"]:
+            if req.get("status") in OPEN_STATUSES and self._expiry(req) <= now:
+                req["status"] = "expired"
         return data
+
+    def _expiry(self, req: dict[str, Any]) -> datetime:
+        """Expiry time of a request; unparseable timestamps count as already expired."""
+        try:
+            if req.get("expires_at"):
+                return _parse_iso(req["expires_at"])
+            # Requests written before expiry existed: requested_at + ttl.
+            return _parse_iso(req["requested_at"]) + timedelta(seconds=self.ttl_seconds)
+        except (KeyError, TypeError, ValueError):
+            return datetime.min.replace(tzinfo=timezone.utc)
 
     def _write(self, data: dict[str, list[dict[str, Any]]]) -> None:
         # Atomic write via temp file + os.replace
@@ -86,119 +143,105 @@ class ApprovalQueue:
         requested_by: str | None = None,
     ) -> Request:
         """Submit a new approval request."""
+        now = datetime.now(timezone.utc)
         request = Request(
             id=uuid.uuid4().hex,
             action=action,
             params=params,
             fingerprint=_canonical_fingerprint(action, params),
             status="pending",
-            requested_at=_utc_now_iso(),
+            requested_at=_iso(now),
             requested_by=requested_by,
             reviewer=None,
             reviewed_at=None,
             note=None,
             consumed_at=None,
+            expires_at=_iso(now + timedelta(seconds=self.ttl_seconds)),
         )
-
-        data = self._read()
-        data["requests"].append(request.to_dict())
-        self._write(data)
+        with self._lock():
+            data = self._read(strict=True)
+            data["requests"].append(request.to_dict())
+            self._write(data)
         return request
 
-    def approve(
+    def _review(
         self,
         request_id: str,
         reviewer: str,
-        note: str | None = None,
-        audit: Any | None = None,
+        note: str | None,
+        audit: Any | None,
+        new_status: str,
+        allowed: tuple[str, ...],
     ) -> Request:
+        if not isinstance(reviewer, str) or not reviewer.strip():
+            raise ValueError("reviewer is required and must be non-empty")
+        with self._lock():
+            data = self._read(strict=True)
+            for req_dict in data["requests"]:
+                if req_dict.get("id") == request_id:
+                    if req_dict["status"] not in allowed:
+                        raise ApprovalError(
+                            f"request {request_id} is not {' or '.join(allowed)} (status={req_dict['status']})"
+                        )
+                    req_dict["status"] = new_status
+                    req_dict["reviewer"] = reviewer
+                    req_dict["reviewed_at"] = _utc_now_iso()
+                    req_dict["note"] = note
+                    self._write(data)
+                    req = Request.from_dict(req_dict)
+                    break
+            else:
+                raise ApprovalError(f"request {request_id} not found")
+        if audit is not None:
+            audit.record(
+                f"approval_{new_status}",
+                action=req.action,
+                params=req.params,
+                request_id=req.id,
+                reviewer=reviewer,
+                note=note,
+            )
+        return req
+
+    def approve(self, request_id: str, reviewer: str, note: str | None = None, audit: Any | None = None) -> Request:
         """Approve a pending request, optionally recording an audit event."""
-        if not reviewer or not reviewer.strip():
-            raise ValueError("reviewer is required and must be non-empty")
+        return self._review(request_id, reviewer, note, audit, "approved", ("pending",))
 
-        data = self._read()
-        for req_dict in data["requests"]:
-            if req_dict["id"] == request_id:
-                if req_dict["status"] != "pending":
-                    raise ApprovalError(f"request {request_id} is not pending (status={req_dict['status']})")
-                req_dict["status"] = "approved"
-                req_dict["reviewer"] = reviewer
-                req_dict["reviewed_at"] = _utc_now_iso()
-                req_dict["note"] = note
-                self._write(data)
-                req = Request.from_dict(req_dict)
-                if audit is not None:
-                    audit.record(
-                        "approval_approved",
-                        action=req.action,
-                        params=req.params,
-                        request_id=req.id,
-                        reviewer=reviewer,
-                        note=note,
-                    )
-                return req
-        raise ApprovalError(f"request {request_id} not found")
-
-    def reject(
-        self,
-        request_id: str,
-        reviewer: str,
-        note: str | None = None,
-        audit: Any | None = None,
-    ) -> Request:
+    def reject(self, request_id: str, reviewer: str, note: str | None = None, audit: Any | None = None) -> Request:
         """Reject a pending request, optionally recording an audit event."""
-        if not reviewer or not reviewer.strip():
-            raise ValueError("reviewer is required and must be non-empty")
+        return self._review(request_id, reviewer, note, audit, "rejected", ("pending",))
 
-        data = self._read()
-        for req_dict in data["requests"]:
-            if req_dict["id"] == request_id:
-                if req_dict["status"] != "pending":
-                    raise ApprovalError(f"request {request_id} is not pending (status={req_dict['status']})")
-                req_dict["status"] = "rejected"
-                req_dict["reviewer"] = reviewer
-                req_dict["reviewed_at"] = _utc_now_iso()
-                req_dict["note"] = note
-                self._write(data)
-                req = Request.from_dict(req_dict)
-                if audit is not None:
-                    audit.record(
-                        "approval_rejected",
-                        action=req.action,
-                        params=req.params,
-                        request_id=req.id,
-                        reviewer=reviewer,
-                        note=note,
-                    )
-                return req
-        raise ApprovalError(f"request {request_id} not found")
+    def cancel(self, request_id: str, reviewer: str, note: str | None = None, audit: Any | None = None) -> Request:
+        """Cancel a pending request or revoke an approval that has not been used yet."""
+        return self._review(request_id, reviewer, note, audit, "cancelled", OPEN_STATUSES)
 
     def consume(self, request_id: str, action: str, params: dict[str, Any]) -> bool:
-        """Consume an approved request, verifying fingerprint matches."""
+        """Atomically consume an approved request bound to exactly this action + params.
+
+        Check and status change happen under one lock, so of any number of concurrent
+        callers exactly one succeeds; every other caller gets ApprovalError.
+        """
         fingerprint = _canonical_fingerprint(action, params)
-
-        data = self._read()
-        for req_dict in data["requests"]:
-            if req_dict["id"] == request_id:
-                if req_dict["status"] == "consumed" or req_dict["consumed_at"] is not None:
-                    raise ApprovalError(f"request {request_id} already consumed")
-                if req_dict["status"] != "approved":
-                    raise ApprovalError(f"request {request_id} is not approved (status={req_dict['status']})")
-                if req_dict["fingerprint"] != fingerprint:
-                    raise ApprovalError("fingerprint mismatch: action/params do not match approved request")
-                if req_dict["consumed_at"] is not None:
-                    raise ApprovalError(f"request {request_id} already consumed")
-
-                req_dict["status"] = "consumed"
-                req_dict["consumed_at"] = _utc_now_iso()
-                self._write(data)
-                return True
-
+        with self._lock():
+            data = self._read(strict=True)
+            for req_dict in data["requests"]:
+                if req_dict.get("id") == request_id:
+                    if req_dict["status"] == "consumed" or req_dict.get("consumed_at") is not None:
+                        raise ApprovalError(f"request {request_id} already consumed")
+                    if req_dict["status"] != "approved":
+                        raise ApprovalError(f"request {request_id} is not approved (status={req_dict['status']})")
+                    if not compare_digest(str(req_dict.get("fingerprint")), fingerprint):
+                        raise ApprovalError("fingerprint mismatch: action/params do not match approved request")
+                    req_dict["status"] = "consumed"
+                    req_dict["consumed_at"] = _utc_now_iso()
+                    self._write(data)
+                    return True
         raise ApprovalError(f"request {request_id} not found")
 
     def get(self, request_id: str) -> Request:
         """Get a request by ID."""
-        data = self._read()
+        with self._lock():
+            data = self._read()
         for req_dict in data["requests"]:
             if req_dict["id"] == request_id:
                 return Request.from_dict(req_dict)
@@ -206,7 +249,8 @@ class ApprovalQueue:
 
     def list(self, status: str | None = None) -> list[Request]:
         """List requests, optionally filtered by status."""
-        data = self._read()
+        with self._lock():
+            data = self._read()
         result = [Request.from_dict(r) for r in data["requests"]]
         if status:
             result = [r for r in result if r.status == status]
@@ -214,7 +258,8 @@ class ApprovalQueue:
 
     def pending_count(self) -> int:
         """Return the number of pending approval requests."""
-        data = self._read()
+        with self._lock():
+            data = self._read()
         return sum(1 for r in data["requests"] if r.get("status") == "pending")
 
     def mtime(self) -> float:
