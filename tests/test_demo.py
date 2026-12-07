@@ -1,54 +1,51 @@
-"""Tests for demo output compatibility."""
+"""The end-to-end demo runs the real engine and checks itself.
+
+Replaces the pre-1.2 tests that pinned the old demo's three lines of output; that demo was a
+dictionary lookup that never touched the policy engine.
+"""
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
-from plumbgate.policy import Policy
+from plumbgate import ApprovalQueue, AuditLog
+
+REPO = Path(__file__).resolve().parent.parent
 
 
 class TestDemo(unittest.TestCase):
-    """Test that demo output remains byte-identical."""
+    def run_demo(self, argv):
+        return subprocess.run([sys.executable] + argv, capture_output=True, text=True, cwd=str(REPO), timeout=120)
 
-    def test_demo_output_exact(self):
-        """Run demo/run.py and verify exact output."""
-        repo_root = Path(__file__).parent.parent
-        demo_script = repo_root / "demo" / "run.py"
-        result = subprocess.run(
-            [sys.executable, str(demo_script)],
-            capture_output=True,
-            text=True,
-        )
-        self.assertEqual(result.returncode, 0)
-        expected = "read_order       allow\nrefund_order     request approval\ndelete_order     deny\n"
-        self.assertEqual(result.stdout, expected)
-        self.assertEqual(result.stderr, "")
+    def test_demo_script_end_to_end(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = self.run_demo([str(REPO / "demo" / "run.py"), tmp])
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            out = result.stdout
+            self.assertNotIn("BUG", out)
+            self.assertIn("SIMULATED", out)
+            self.assertIn("Demo passed: 1 allowed, 1 approved and executed exactly once, 7 blocked.", out)
+            out.encode("ascii")  # safe on any Windows console code page
 
-    def test_policy_produces_same_decisions(self):
-        """Verify the policy file produces same decisions as demo fixture."""
-        repo_root = Path(__file__).parent.parent
-        fixture_path = repo_root / "demo" / "fixture.json"
-        import json
-        fixture = json.loads(fixture_path.read_text())
+            # The artefacts the demo leaves behind agree with what it printed.
+            audit = AuditLog(Path(tmp) / "audit.jsonl")
+            self.assertTrue(audit.verify().ok)
+            executed = [e["action"] for e in audit.query(events="executed", newest_first=False)]
+            self.assertEqual(executed, ["read_order", "refund_order"])
+            self.assertEqual(len(audit.query(events="blocked")), 7)
+            (request,) = ApprovalQueue(Path(tmp) / "queue.json").list()
+            self.assertEqual(request.status, "consumed")
+            self.assertEqual(request.params, {"order_id": "A-1001", "amount": 40})
+            self.assertEqual(json.loads((Path(tmp) / "policy.json").read_text(encoding="utf-8"))["default"], "deny")
 
-        policy = Policy.from_dict({
-            "name": "demo",
-            "default": "deny",
-            "rules": [
-                {"action": "read_order", "decision": "allow"},
-                {"action": "refund_order", "decision": "request approval"},  # Legacy spelling
-            ],
-        })
-
-        for action in fixture["actions"]:
-            decision = policy.evaluate(action)
-            expected = fixture["policy"].get(action, "deny")
-            # Normalize legacy
-            if expected == "request approval":
-                expected = "request_approval"
-            self.assertEqual(decision.decision, expected, f"Action {action}: expected {expected}, got {decision.decision}")
+    def test_demo_subcommand(self):
+        result = self.run_demo(["-m", "plumbgate", "demo"])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Demo passed", result.stdout)
 
 
 if __name__ == "__main__":

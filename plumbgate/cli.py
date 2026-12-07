@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import subprocess
 import sys
 from typing import Any
@@ -40,12 +41,20 @@ def _parse_params(param_list: list[str]) -> dict[str, Any]:
     return params
 
 
+SIMULATION_NOTE = "[SIMULATION] policy evaluated only: no tool was run, nothing was queued or audited"
+
+
+def _simulation_note() -> None:
+    print(SIMULATION_NOTE, file=sys.stderr)
+
+
 def cmd_check(args: argparse.Namespace) -> int:
     """Check an action against a policy."""
     policy = Policy.load(args.policy)
     params = _parse_params(args.param)
     decision = policy.evaluate(args.action, params)
     print(f"{args.action:<16} {decision.decision}  ({decision.reason})")
+    _simulation_note()
     if decision.decision == "allow":
         return 0
     elif decision.decision == "request_approval":
@@ -72,7 +81,18 @@ def cmd_test(args: argparse.Namespace) -> int:
     passed = sum(1 for r in results if r.passed)
     total = len(results)
     print(f"\n{passed}/{total} passed")
+    _simulation_note()
     return 0 if all_passed else 1
+
+
+def cmd_lint(args: argparse.Namespace) -> int:
+    """Report unreachable / conflicting rules. Exit 1 if any."""
+    warnings = Policy.load(args.policy).lint()
+    for warning in warnings:
+        print(warning)
+    if not warnings:
+        print("no conflicts: every rule is reachable")
+    return 1 if warnings else 0
 
 
 def cmd_approvals(args: argparse.Namespace) -> int:
@@ -85,34 +105,20 @@ def cmd_approvals(args: argparse.Namespace) -> int:
             print("no requests")
             return 0
         for r in requests:
-            print(f"{r.id}  {r.status:<10}  {r.action}  {r.params}  requested_by={r.requested_by or '-'}")
+            print(
+                f"{r.id}  {r.status:<10}  {r.action}  {r.params}  "
+                f"requested_by={r.requested_by or '-'}  expires_at={r.expires_at or '-'}"
+            )
         return 0
 
-    elif args.approvals_cmd == "approve":
-        try:
-            queue.approve(args.id, args.reviewer, args.note)
-            print(f"approved {args.id}")
-            if args.audit:
-                audit = AuditLog(args.audit)
-                audit.record("approval_approved", request_id=args.id, reviewer=args.reviewer, note=args.note)
-            return 0
-        except (ApprovalError, ValueError) as e:
-            print(f"error: {e}", file=sys.stderr)
-            return 1
-
-    elif args.approvals_cmd == "reject":
-        try:
-            queue.reject(args.id, args.reviewer, args.note)
-            print(f"rejected {args.id}")
-            if args.audit:
-                audit = AuditLog(args.audit)
-                audit.record("approval_rejected", request_id=args.id, reviewer=args.reviewer, note=args.note)
-            return 0
-        except (ApprovalError, ValueError) as e:
-            print(f"error: {e}", file=sys.stderr)
-            return 1
-
-    return 2
+    review = getattr(queue, args.approvals_cmd)  # approve | reject | cancel
+    try:
+        request = review(args.id, args.reviewer, args.note, audit=AuditLog(args.audit) if args.audit else None)
+    except (ApprovalError, ValueError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    print(f"{request.status} {args.id}")
+    return 0
 
 
 def cmd_run(args: argparse.Namespace) -> int:
@@ -124,31 +130,48 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     params = _parse_params(args.param)
 
-    approval_id = getattr(args, "approval_id", None)
-    if approval_id:
-        params["approval_id"] = approval_id
-
-    # Create a tool function that runs the command
     def tool_fn(**kwargs: Any) -> subprocess.CompletedProcess:
-        # Remove approval_id if present (consumed by gate)
-        kwargs.pop("approval_id", None)
-        result = subprocess.run(
-            args.command,
-            capture_output=False,  # Pass through stdout/stderr
-        )
-        return result
+        return subprocess.run(args.command, capture_output=False)  # pass through stdout/stderr
 
     try:
-        result = gate._execute(tool_fn, args.action, params)
+        result = gate.execute(tool_fn, args.action, params, approval_id=args.approval_id)
         return result.returncode
     except ApprovalRequired as e:
         print(e.request_id)
+        print(f"[ENFORCED] {args.action}: held for approval; command NOT run. "
+              f"Approve it, then re-run with --approval-id {e.request_id}", file=sys.stderr)
         return 3
-    except Denied:
+    except Denied as e:
+        cause = f" ({e.__cause__})" if e.__cause__ else ""
+        print(f"[ENFORCED] {e}{cause}; command NOT run", file=sys.stderr)
         return 4
     except Exception as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
+
+
+def cmd_audit_verify(args: argparse.Namespace) -> int:
+    """Verify the audit log hash chain. Exit 1 on any problem."""
+    result = AuditLog(args.audit).verify()
+    for problem in result.problems:
+        print(f"PROBLEM  {problem}")
+    print(f"{result.entries} entries, {result.chained} chained, {result.legacy} legacy (unverifiable)")
+    print(f"head {result.head}")
+    print("audit log OK: hash chain intact" if result.ok else "audit log FAILED verification")
+    return 0 if result.ok else 1
+
+
+def cmd_demo(args: argparse.Namespace) -> int:
+    from .demo import main as demo_main
+
+    return demo_main(args.dir)
+
+
+def cmd_mcp_proxy(args: argparse.Namespace) -> int:
+    from .mcp_proxy import run_proxy
+
+    gate = Gate(Policy.load(args.policy), ApprovalQueue(args.queue), AuditLog(args.audit))
+    return run_proxy(gate, args.command)
 
 
 def cmd_audit(args: argparse.Namespace) -> int:
@@ -172,6 +195,7 @@ def cmd_simulate(args: argparse.Namespace) -> int:
     print(f"{'TOTAL':<24} {totals['allow']:>7} {totals['request_approval']:>9} {totals['deny']:>6}")
     for line, reason in result.skipped:
         print(f"skipped line {line}: {reason}", file=sys.stderr)
+    _simulation_note()
     if args.csv:
         export_batch_csv(result, args.csv)
     # --fail-on deny fails on deny only; --fail-on request_approval also fails on deny.
@@ -184,25 +208,47 @@ def cmd_diff(args: argparse.Namespace) -> int:
     calls = load_tool_calls(args.calls)[0] if args.calls else None
     result = diff_policies(Policy.load(args.old), Policy.load(args.new), calls)
     print(format_diff(result))
+    _simulation_note()
     return 1 if result.changed else 0
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="plumbgate", description="PlumbGate CLI")
+    parser = argparse.ArgumentParser(
+        prog="plumbgate",
+        description="PlumbGate: deterministic policy and human approval for agent tool calls.",
+        epilog="ENFORCEMENT (runs or blocks something real): run, mcp-proxy, approvals. "
+               "SIMULATION (evaluates only, no side effects): check, test, simulate, diff, lint. "
+               "Try it: plumbgate demo",
+    )
     parser.add_argument("--version", action="version", version=f"plumbgate {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     # check
-    p_check = subparsers.add_parser("check", help="Check action against policy")
+    p_check = subparsers.add_parser("check", help="[simulation] Check action against policy")
     p_check.add_argument("--policy", required=True, help="Policy file path")
     p_check.add_argument("action", help="Action name")
     p_check.add_argument("--param", action="append", default=[], help="Parameters as k=v (repeatable)")
     p_check.set_defaults(func=cmd_check)
 
     # test
-    p_test = subparsers.add_parser("test", help="Run decision tests")
+    p_test = subparsers.add_parser("test", help="[simulation] Run decision (regression) tests")
     p_test.add_argument("testfile", help="Test file path")
     p_test.set_defaults(func=cmd_test)
+
+    p_lint = subparsers.add_parser("lint", help="[simulation] Find conflicting / unreachable rules")
+    p_lint.add_argument("policy", help="Policy file path")
+    p_lint.set_defaults(func=cmd_lint)
+
+    p_demo = subparsers.add_parser("demo", help="Run the end-to-end demo (real engine, simulated agent and tools)")
+    p_demo.add_argument("--dir", help="Keep the demo's policy, queue and audit files in this directory")
+    p_demo.set_defaults(func=cmd_demo)
+
+    p_mcp = subparsers.add_parser(
+        "mcp-proxy", help="[enforcement] Gate tools/call requests to a stdio MCP server (after --)")
+    p_mcp.add_argument("--policy", required=True, help="Policy file path")
+    p_mcp.add_argument("--queue", required=True, help="Queue file path")
+    p_mcp.add_argument("--audit", required=True, help="Audit log file path")
+    p_mcp.set_defaults(func=cmd_mcp_proxy)
 
     # approvals
     p_appr = subparsers.add_parser("approvals", help="Manage approval queue")
@@ -226,8 +272,14 @@ def main(argv: list[str] | None = None) -> int:
     p_reject.add_argument("--note", help="Optional note")
     p_reject.set_defaults(func=cmd_approvals)
 
+    p_cancel = appr_sub.add_parser("cancel", help="Cancel a pending request or revoke an unused approval")
+    p_cancel.add_argument("id", help="Request ID")
+    p_cancel.add_argument("--reviewer", required=True, help="Who is cancelling")
+    p_cancel.add_argument("--note", help="Optional note")
+    p_cancel.set_defaults(func=cmd_approvals)
+
     # run
-    p_run = subparsers.add_parser("run", help="Run command with policy enforcement")
+    p_run = subparsers.add_parser("run", help="[enforcement] Run command only if the policy permits it")
     p_run.add_argument("--policy", required=True, help="Policy file path")
     p_run.add_argument("--queue", required=True, help="Queue file path")
     p_run.add_argument("--audit", required=True, help="Audit log file path")
@@ -244,9 +296,12 @@ def main(argv: list[str] | None = None) -> int:
     p_export.add_argument("--format", choices=["jsonl", "json", "csv", "md"], default="jsonl")
     p_export.add_argument("--out", help="Output file (default: stdout)")
     p_export.set_defaults(func=cmd_audit)
+    p_verify = audit_sub.add_parser("verify", help="Verify the audit log hash chain (tamper evidence)")
+    p_verify.add_argument("--audit", required=True, help="Audit log file path")
+    p_verify.set_defaults(func=cmd_audit_verify)
 
     # simulate
-    p_sim = subparsers.add_parser("simulate", help="Replay a JSONL tool-call log against a policy (dry run)")
+    p_sim = subparsers.add_parser("simulate", help="[simulation] Replay a JSONL tool-call log against a policy")
     p_sim.add_argument("--policy", required=True, help="Policy file path")
     p_sim.add_argument("calls", help="JSONL file: one {\"action\": ..., \"params\": {...}} per line")
     p_sim.add_argument("--csv", help="Also write per-call results to this CSV file")
@@ -255,7 +310,7 @@ def main(argv: list[str] | None = None) -> int:
     p_sim.set_defaults(func=cmd_simulate)
 
     # diff
-    p_diff = subparsers.add_parser("diff", help="Compare two policies")
+    p_diff = subparsers.add_parser("diff", help="[simulation] Compare two policies")
     p_diff.add_argument("old", help="Old policy file")
     p_diff.add_argument("new", help="New policy file")
     p_diff.add_argument("--calls", help="JSONL tool-call log: also list calls whose decision changes")
@@ -265,18 +320,23 @@ def main(argv: list[str] | None = None) -> int:
     # `run` takes the external command after a literal `--`; split it off before argparse
     # so that --param options placed before `--` are never swallowed into the command.
     command: list[str] = []
-    if argv and argv[0] == "run":
+    if argv and argv[0] in ("run", "mcp-proxy"):
         if "--" not in argv:
-            parser.error("run: missing '-- COMMAND ...' (put the command after a literal --)")
+            parser.error(f"{argv[0]}: missing '-- COMMAND ...' (put the command after a literal --)")
         sep = argv.index("--")
         argv, command = argv[:sep], argv[sep + 1:]
         if not command:
-            parser.error("run: COMMAND is empty")
+            parser.error(f"{argv[0]}: COMMAND is empty")
 
     args = parser.parse_args(argv)
-    if args.command == "run":
+    if args.command in ("run", "mcp-proxy"):
         args.command = command
-    return args.func(args)
+    try:
+        return args.func(args)
+    except (PolicyError, ApprovalError, json.JSONDecodeError, ValueError, OSError) as e:
+        # Nothing ran: a broken policy / queue / input file never falls back to "allow".
+        print(f"error: {e}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

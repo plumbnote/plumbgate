@@ -207,25 +207,5 @@ class TestPackagingArtifacts(unittest.TestCase):
         self.assertIn("#Requires -Version 5.1", text)
 
 
-class TestDemoStdoutRegression(unittest.TestCase):
-    def test_demo_run_stdout_byte_identical(self) -> None:
-        demo_script = REPO_ROOT / "demo" / "run.py"
-        result = subprocess.run(
-            [sys.executable, str(demo_script)],
-            capture_output=True,
-            text=False,
-        )
-        self.assertEqual(result.returncode, 0)
-        expected = (
-            b"read_order       allow\n"
-            b"refund_order     request approval\n"
-            b"delete_order     deny\n"
-        )
-        # Normalize CRLF from Windows console pipes; content must match the three demo lines.
-        actual = result.stdout.replace(b"\r\n", b"\n")
-        self.assertEqual(actual, expected)
-        self.assertEqual(result.stderr.replace(b"\r\n", b"\n"), b"")
-
-
 if __name__ == "__main__":
     unittest.main()
