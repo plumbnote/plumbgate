@@ -64,6 +64,8 @@ _EVENTS = (
     "approval_requested",
     "approval_approved",
     "approval_rejected",
+    "approval_cancelled",
+    "approval_consumed",
     "blocked",
     "executed",
 )

@@ -272,7 +272,7 @@ class PolicyStudioPage(QWidget):
         return page
 
     def _build_simulator(self) -> QGroupBox:
-        box = QGroupBox("Simulator")
+        box = QGroupBox("Simulator (dry run: nothing is executed or audited)")
         layout = QVBoxLayout(box)
         self.sim_action = QLineEdit()
         self.sim_action.setObjectName("simAction")
@@ -644,6 +644,9 @@ class PolicyStudioPage(QWidget):
             match_text = match_item.text().strip() if match_item else ""
             decision = combo.currentText() if isinstance(combo, QComboBox) else "deny"
             rule: dict = {"action": action, "decision": decision}
+            schema = action_item.data(Qt.UserRole) if action_item else None
+            if schema is not None:
+                rule["params"] = schema  # parameter constraints are edited in the JSON tab
             if reason:
                 rule["reason"] = reason
             if match_text:
@@ -683,7 +686,11 @@ class PolicyStudioPage(QWidget):
     def _append_rule(self, rule: dict) -> None:
         row = self.rule_table.rowCount()
         self.rule_table.insertRow(row)
-        self.rule_table.setItem(row, 0, QTableWidgetItem(str(rule.get("action") or "")))
+        action_item = QTableWidgetItem(str(rule.get("action") or ""))
+        if rule.get("params") is not None:
+            action_item.setData(Qt.UserRole, rule["params"])
+            action_item.setToolTip("Has parameter constraints (see the JSON tab)")
+        self.rule_table.setItem(row, 0, action_item)
         combo = QComboBox()
         combo.addItems(list(_DECISIONS))
         decision = str(rule.get("decision") or "deny")
