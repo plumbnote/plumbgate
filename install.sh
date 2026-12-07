@@ -1,13 +1,13 @@
 #!/bin/sh
 # PlumbGate installer for Linux and macOS.
-#   curl -fsSL https://raw.githubusercontent.com/stepan4002/plumbgate/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/plumbnote/plumbgate/main/install.sh | sh
 # Installs into a private virtualenv and links `plumbgate` and `plumbgate-gui` into ~/.local/bin.
 # Overrides: PLUMBGATE_VERSION (tag, default v1.1.1), PLUMBGATE_SOURCE (any pip source),
 #            PLUMBGATE_INSTALL_DIR, PLUMBGATE_BIN_DIR.
 set -eu
 
 VERSION="${PLUMBGATE_VERSION:-v1.1.1}"
-SOURCE="${PLUMBGATE_SOURCE:-https://github.com/stepan4002/plumbgate/archive/refs/tags/${VERSION}.zip}"
+SOURCE="${PLUMBGATE_SOURCE:-https://github.com/plumbnote/plumbgate/archive/refs/tags/${VERSION}.zip}"
 INSTALL_DIR="${PLUMBGATE_INSTALL_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/plumbgate}"
 BIN_DIR="${PLUMBGATE_BIN_DIR:-$HOME/.local/bin}"
 

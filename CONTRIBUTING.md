@@ -7,7 +7,10 @@ Thanks for helping. PlumbGate is a small project; keep changes focused and teste
 - **Core stays stdlib-only and Python 3.8-compatible** (`plumbgate/*.py`, CLI, `demo/`). PySide6 is an optional extra used only by `plumbgate/gui/`.
 - **Default-deny is an invariant.** Do not add a way for an unlisted action to be allowed.
 - **Secrets never appear in the app.** Provider data is read-only metadata; keys and tokens are stripped on load and never displayed, logged, or stored.
-- **`python demo/run.py` output and CLI exit codes (0 allow, 3 request_approval, 4 deny) must not change.**
+- **Policy alone decides.** No model output, heuristic or parameter text may change a decision. Risk badges are reviewer hints only.
+- **Fail closed.** If the policy, queue or audit log cannot be read or written, the tool does not run.
+- **CLI exit codes (0 allow, 3 request_approval, 4 deny, 2 bad input) must not change**, and `python demo/run.py` must exit 0.
+- **Security-relevant changes need an adversarial test** in `tests/test_adversarial.py` that fails without the change.
 - Native desktop only: no web UI, no local server.
 
 ## Setup
@@ -23,7 +26,7 @@ pip install -e ".[gui,dev]"
 ```bash
 python -m unittest discover -s tests                 # core
 QT_QPA_PLATFORM=offscreen python -m pytest tests_gui # GUI, headless
-python demo/run.py                                   # must be unchanged
+python demo/run.py                                   # end-to-end demo, must exit 0
 ```
 
 On PowerShell use `$env:QT_QPA_PLATFORM = "offscreen"` before `pytest`.

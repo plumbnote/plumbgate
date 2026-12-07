@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - unreleased
+
+Prepared on branch `improve/mvp-maturation`; not tagged or published.
+
+### Security
+
+- **Approval consumption is atomic.** Every approval-queue operation now holds a cross-process file lock (`msvcrt` / `flock`). Before, two threads or processes could both consume the same approval and run the tool twice. Tested with 16 threads and 6 processes.
+- **Approvals expire and can be revoked.** Requests carry `expires_at` (default one hour after submission, `ApprovalQueue(path, ttl_seconds=...)`); `cancel` withdraws a pending request or an unused approval. Requests written by older versions expire one hour after `requested_at`.
+- **A corrupt `queue.json` is never overwritten.** Before, the next write replaced an unreadable queue with an empty one. Now writes are refused and guarded calls are blocked until the file is repaired.
+- **Malformed calls are denied, not crashed on**: non-string action, non-object params, non-string keys, `NaN` / `Infinity`, values that are not JSON data.
+- **`match` no longer treats `true` as `1`** (Python equality).
+- The gate consumes the approval and writes `approval_consumed` *before* the tool runs; a crash in between spends the approval instead of allowing a second run.
+- CLI: a missing or invalid policy, queue or input file exits 2 with a one-line error and runs nothing.
+
+### Added
+
+- **Parameter constraints**: a rule may carry `params` (`type`, `enum`, `min`, `max`, `max_length`, `pattern`, `required`). A selected rule with invalid, missing or unexpected parameters denies; it does not fall through.
+- **Hash-chained audit log**: each entry stores the previous entry's SHA-256 and its own, and is fsynced. `AuditLog.verify()`, `plumbgate audit verify` and Settings -> Audit log -> Verify report edited, removed, reordered or inserted entries and half-written lines.
+- **`plumbgate demo` / `python demo/run.py`**: end-to-end demo on the real engine (allowed, approved-then-executed-once, denied, bypass attempts, audit verification) with a simulated agent, tools and reviewer. Self-checking exit code.
+- **`plumbgate mcp-proxy`**: stdio MCP gateway that gates `tools/call` (see README for what is and is not verified).
+- **`plumbgate lint`** / `Policy.lint()`: rules that can never fire because an earlier rule always matches first.
+- **`plumbgate approvals cancel`**, a **Cancel / revoke** button and Cancelled / Expired filters in the Approval Queue.
+- `Gate.execute(tool, action, params, approval_id=None)` as the public enforcement entry point.
+- `examples/agent_tool_loop.py`: dispatcher pattern for any agent framework.
+- Adversarial test suite (`tests/test_adversarial.py`): malformed parameters, unknown tools, policy conflicts, prompt-injection text, approval bypass, races with real threads and processes, crash between approve and execute, torn audit writes, audit tampering.
+
+### Changed
+
+- **The gate's audit event for using an approval is now `approval_consumed`.** It was recorded as `approval_approved`, the same name as the human review event. Filters or reports that counted gate consumption under `approval_approved` need updating.
+- Simulation commands (`check`, `test`, `simulate`, `diff`, `lint`) print a `[SIMULATION]` note on stderr; `run` prints `[ENFORCED]` with the reason when it blocks or holds. Policy Studio's Simulator and the Approval Queue page are labelled the same way.
+- `plumbgate diff` reports changed parameter constraints.
+- `approvals approve|reject --audit` now records the action and params of the request, like the desktop app.
+- Policy Studio keeps a rule's `params` when the rule is edited in the table (constraints themselves are edited in the JSON tab).
+- Repository links moved from `stepan4002` to the `plumbnote` organisation.
+- `demo/run.py` no longer prints the old three-line preview and `demo/fixture.json` is gone: that script looked decisions up in a dictionary and never used the engine.
+- PyPI classifier lowered to `4 - Beta`.
+
 ## [1.1.1] - 2026-12-01
 
 ### Added
@@ -97,7 +134,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Windows executable is unsigned.
 - Provider data from `~/.plumbnote/providers.json` is display-only; PlumbGate does not call any provider.
 
-[Unreleased]: https://github.com/stepan4002/plumbgate/compare/v1.1.1...HEAD
-[1.1.1]: https://github.com/stepan4002/plumbgate/compare/v1.1.0...v1.1.1
-[1.1.0]: https://github.com/stepan4002/plumbgate/compare/v1.0.0...v1.1.0
-[1.0.0]: https://github.com/stepan4002/plumbgate/releases/tag/v1.0.0
+[Unreleased]: https://github.com/plumbnote/plumbgate/compare/v1.1.1...HEAD
+[1.2.0]: https://github.com/plumbnote/plumbgate/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/plumbnote/plumbgate/compare/v1.1.0...v1.1.1
+[1.1.0]: https://github.com/plumbnote/plumbgate/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/plumbnote/plumbgate/releases/tag/v1.0.0
