@@ -41,7 +41,8 @@ def main(keep_dir: str | None = None) -> int:
 
 
 def _run(work: Path) -> int:
-    policy_path = work / "policy.json"
+    policy_path = work / "policies" / "support-desk-demo.json"
+    policy_path.parent.mkdir(parents=True, exist_ok=True)
     policy_path.write_text(json.dumps(POLICY, indent=2), encoding="utf-8")
     queue = ApprovalQueue(work / "queue.json")
     audit = AuditLog(work / "audit.jsonl")
@@ -117,7 +118,7 @@ def _run(work: Path) -> int:
     for entry in audit.query(newest_first=False):
         detail = entry.get("outcome") or entry.get("decision") or entry.get("reviewer") or ""
         reason = entry.get("reason") or ""
-        print(f"  {entry['ts'][11:19]}  {entry['event']:<19} {entry.get('action', ''):<21} {detail:<17} {reason}"[:118])
+        print(f"  {entry['ts'][11:19]}  {entry['event']:<19} {entry.get('action', ''):<21} {detail:<17} {reason}"[:140])
     verification = audit.verify()
     print(f"  verify: {verification.chained} entries, chain {'intact' if verification.ok else 'BROKEN'}")
     if not verification.ok:

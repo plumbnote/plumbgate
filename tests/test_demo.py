@@ -40,7 +40,12 @@ class TestDemo(unittest.TestCase):
             (request,) = ApprovalQueue(Path(tmp) / "queue.json").list()
             self.assertEqual(request.status, "consumed")
             self.assertEqual(request.params, {"order_id": "A-1001", "amount": 40})
-            self.assertEqual(json.loads((Path(tmp) / "policy.json").read_text(encoding="utf-8"))["default"], "deny")
+            self.assertEqual(json.loads((Path(tmp) / "policies" / "support-desk-demo.json").read_text(encoding="utf-8"))["default"], "deny")
+
+    def test_integration_example_runs(self):
+        result = self.run_demo([str(REPO / "examples" / "agent_tool_loop.py")])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("(stub) email sent to customer@example.com", result.stdout)
 
     def test_demo_subcommand(self):
         result = self.run_demo(["-m", "plumbgate", "demo"])
