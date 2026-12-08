@@ -2,7 +2,8 @@
 #   irm https://raw.githubusercontent.com/plumbnote/plumbgate/main/install.ps1 | iex
 # Installs into a private virtualenv, puts `plumbgate` and `plumbgate-gui` on your user PATH,
 # and adds a Start Menu shortcut for the desktop app.
-# Overrides: PLUMBGATE_VERSION (tag, default v1.1.1), PLUMBGATE_SOURCE (any pip source),
+# Installs release v1.1.1 by default (the latest published release; it predates the 1.2.0 features
+# documented in README.md). Overrides: PLUMBGATE_VERSION (tag, default v1.1.1), PLUMBGATE_SOURCE (any pip source),
 #            PLUMBGATE_INSTALL_DIR.
 $ErrorActionPreference = 'Stop'
 

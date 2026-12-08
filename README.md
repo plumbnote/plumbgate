@@ -6,10 +6,12 @@
 
 **Deterministic policy and human approval for AI agent tool calls.** PlumbGate sits between an agent and its tools. Every call gets one of three decisions *before* anything runs: `allow`, `deny`, or `request_approval` (held until a person approves that exact call). For developers and ops teams who let agents touch refunds, deletes, emails or production systems.
 
+> **Version note.** This README documents the unreleased 1.2.0 on `main`. The one-line installers and the pip command below install the latest published release, **v1.1.1**, which does not have `demo`, `mcp-proxy`, `lint`, `audit verify`, `cancel`, parameter constraints or the fixes listed in the [CHANGELOG](https://github.com/plumbnote/plumbgate/blob/main/CHANGELOG.md) (its approval consumption is not atomic). To try what is documented here, install from `main` as shown under [Install](#install).
+
 - **Default-deny policies as JSON**: anything not listed is denied; rules can constrain parameters (type, range, allowed values, pattern).
 - **Approvals bound to one exact call**: an approval covers one SHA-256 fingerprint of `(action, params)`, works once, expires, and can be revoked. Concurrent use is safe: exactly one caller wins.
 - **Deterministic**: the decision depends only on the policy file, the action name and the parameter values. No model is consulted, and nothing an agent writes into a parameter can change the outcome.
-- **Tamper-evident audit log**: every decision, review and execution is appended to a hash-chained JSONL file; `plumbgate audit verify` detects edited, removed or reordered entries.
+- **Tamper-evident audit log**: every decision, review and execution is appended to a hash-chained JSONL file; `plumbgate audit verify` detects edited, removed or reordered entries within the file (not a rebuilt chain or a cut-off tail: keep the printed head hash somewhere else).
 - **Simulate before you enforce**: test files, batch replay of a real tool-call log, policy diff and lint. None of them run or record anything.
 - **Three ways to plug in**: a Python `Gate`, a `plumbgate run` command wrapper, and a stdio MCP proxy. Plus a native desktop app for policies, approvals and the audit trail.
 
@@ -27,9 +29,9 @@ irm https://raw.githubusercontent.com/plumbnote/plumbgate/main/install.ps1 | iex
 curl -fsSL https://raw.githubusercontent.com/plumbnote/plumbgate/main/install.sh | sh
 ```
 
-Both need Python 3.9+. They install the latest release into a private virtualenv (`%LOCALAPPDATA%\PlumbGate` or `~/.local/share/plumbgate`), put `plumbgate` and `plumbgate-gui` on your PATH, and on Windows add a Start Menu shortcut. Read the scripts first if you like: [install.ps1](https://github.com/plumbnote/plumbgate/blob/main/install.ps1), [install.sh](https://github.com/plumbnote/plumbgate/blob/main/install.sh). Set `PLUMBGATE_VERSION=v1.1.1` to pin a version. To uninstall, delete that folder (plus `~/.local/bin/plumbgate*` or the `%LOCALAPPDATA%\PlumbGate\bin` entry in your user PATH).
+Both need Python 3.9+. They install release **v1.1.1** (the default tag in the scripts; see the version note above) into a private virtualenv (`%LOCALAPPDATA%\PlumbGate` or `~/.local/share/plumbgate`), put `plumbgate` and `plumbgate-gui` on your PATH, and on Windows add a Start Menu shortcut. Read the scripts first if you like: [install.ps1](https://github.com/plumbnote/plumbgate/blob/main/install.ps1), [install.sh](https://github.com/plumbnote/plumbgate/blob/main/install.sh). Set `PLUMBGATE_VERSION=<tag>` to pick another release tag, or `PLUMBGATE_SOURCE=https://github.com/plumbnote/plumbgate/archive/refs/heads/main.zip` to install the current `main` (what this README documents). To uninstall, delete that folder (plus `~/.local/bin/plumbgate*` or the `%LOCALAPPDATA%\PlumbGate\bin` entry in your user PATH).
 
-Prefer pip? `pip install "plumbgate[gui] @ https://github.com/plumbnote/plumbgate/archive/refs/tags/v1.1.1.zip"`. A standalone Windows `.exe` is attached to each [release](https://github.com/plumbnote/plumbgate/releases).
+Prefer pip? `pip install "plumbgate[gui] @ https://github.com/plumbnote/plumbgate/archive/refs/tags/v1.1.1.zip"` installs v1.1.1; use `.../archive/refs/heads/main.zip` for `main`. A standalone Windows `.exe` is attached to each [release](https://github.com/plumbnote/plumbgate/releases).
 
 ## See it run
 
@@ -165,7 +167,7 @@ PlumbGate needs no API keys or secrets. Everything is local files plus a few opt
 |---|---|---|
 | `PLUMBGATE_HOME` | `~/.plumbgate` | Data directory: policies, approval queue, audit log, settings |
 | `PLUMBNOTE_HOME` | `~/.plumbnote` | Read-only provider metadata and shared theme (see below) |
-| `PLUMBGATE_VERSION` | latest release tag | Installers: release tag to install |
+| `PLUMBGATE_VERSION` | `v1.1.1` | Installers: release tag to install |
 | `PLUMBGATE_SOURCE` | the tag's GitHub zip | Installers: any pip source (path, URL) to install instead |
 | `PLUMBGATE_INSTALL_DIR` | `%LOCALAPPDATA%\PlumbGate` / `~/.local/share/plumbgate` | Installers: where the private virtualenv goes |
 | `PLUMBGATE_BIN_DIR` | `~/.local/bin` | `install.sh`: where the commands are linked |
@@ -420,7 +422,9 @@ Build the standalone Windows desktop bundle (`dist/PlumbGate/PlumbGate.exe`) fro
 ## Status & limitations
 
 - **Trust boundary**: PlumbGate protects against what an *agent* can do through its tool calls. It does not protect against someone with write access to the policy, queue or audit files, or an agent that can call tools without going through the gate. Keep those files out of the agent's reach.
-- **Reviewer identity** is a name typed by the reviewer; there is no authentication or role model.
+- **Reviewer identity** is a name typed by the reviewer; there is no authentication or role model. Anyone who can run `plumbgate approvals approve` against the queue file, or edit it, can approve. That includes an agent with a shell running as the same OS user, which could then approve its own held call.
+- **Separating the agent from the approver** is therefore your deployment's job. A recipe that works with what PlumbGate has today: run the gate (the `mcp-proxy`, or the process that calls `Gate.execute`) and the reviewers' tools as a dedicated OS user (for example `plumbgate`), keep `$PLUMBGATE_HOME` (policy, `queue.json`, `audit.jsonl`) owned by that user and not writable by the agent's user, and give the agent only the proxy's stdio, not a shell as that user. Approvals signed with a reviewer key that the agent cannot read are not implemented.
+- **Policy reload**: `mcp-proxy` and `run` read the policy once when they start. After editing a policy (including in Policy Studio), restart the proxy; until then it enforces the old rules.
 - **Storage model**: `queue.json` and `audit.jsonl` are local files guarded by OS file locks (`msvcrt` / `flock`) with atomic replace. Safe for many threads and processes on one machine; not designed for network filesystems or multi-machine deployments.
 - **Crash semantics**: an approval is consumed before the tool runs, so a crash mid-call spends the approval (at most once). The audit log then shows `approval_consumed` with no `executed`.
 - **Audit integrity** is tamper-*evident*, not tamper-proof; see [Audit log](#audit-log).
