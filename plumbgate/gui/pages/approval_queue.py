@@ -104,7 +104,7 @@ class ApprovalQueuePage(QWidget):
             ["Status", "Action", "Request id", "Requested (UTC)", "Risk"]
         )
         header = self.queue_table.horizontalHeader()
-        header.setStretchLastSection(True)
+        header.setSectionResizeMode(2, QHeaderView.Stretch)  # the id gets the spare width, not the Risk chip
         header.setSectionResizeMode(3, QHeaderView.ResizeToContents)
         header.setSectionResizeMode(4, QHeaderView.ResizeToContents)
         self.queue_table.setSelectionBehavior(QTableWidget.SelectRows)
@@ -404,6 +404,13 @@ class ApprovalQueuePage(QWidget):
             return
         self.banner.show_info(f"{updated.status.capitalize()} by {updated.reviewer}.")
         self.refresh(force=True)
+        if not self._select_id(updated.id):
+            # It left this filter's view: unhighlight the row refresh() picked, so the table does
+            # not point at another request while the detail pane shows this one.
+            self.queue_table.blockSignals(True)
+            self.queue_table.setCurrentCell(-1, -1)
+            self.queue_table.clearSelection()
+            self.queue_table.blockSignals(False)
         self._show_request(updated)
 
     def _confirm_high(self, request: Request, verb: str) -> bool:

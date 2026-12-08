@@ -131,3 +131,40 @@ def test_risk_cell_has_no_text_under_the_chip_but_keeps_an_accessible_level(ctx,
     assert item.text() == ""
     assert item.data(Qt.AccessibleTextRole) in ("low", "medium", "high")
     assert page.findChild(QLineEdit, "reviewerName").accessibleName() == "Reviewer name"
+
+
+def test_decided_request_leaves_no_other_row_highlighted(ctx, qapp):
+    # Approving under the Pending filter used to highlight the next request while the detail pane
+    # still showed the approved one.
+    first = _submit(ctx, "read_order", {"order_id": "1"})
+    _submit(ctx, "read_order", {"order_id": "2"})
+    page = _page(ctx)
+    table = page.findChild(QTableWidget, "queueTable")
+    table.selectRow(page._ids.index(first.id))
+    page.findChild(QLineEdit, "reviewerName").setText("ada")
+    page.findChild(QPushButton, "btnApprove").click()
+    qapp.processEvents()
+    assert page.findChild(QLineEdit, "detailId").text() == first.id
+    assert table.selectedItems() == []
+
+
+def test_disabled_decision_buttons_look_disabled(ctx, qapp):
+    from plumbgate.gui.theme import apply_theme
+
+    for mode in ("dark", "light"):
+        apply_theme(qapp, mode)
+        _submit(ctx, "read_order", {"order_id": str(len(mode))})
+        page = _page(ctx)
+        approve = page.findChild(QPushButton, "btnApprove")
+        reviewer = page.findChild(QLineEdit, "reviewerName")
+        reviewer.setText("ada")
+        qapp.processEvents()
+        assert approve.isEnabled()
+        enabled = approve.grab().toImage().pixelColor(4, approve.height() // 2)
+        reviewer.setText("")
+        qapp.processEvents()
+        assert not approve.isEnabled()
+        disabled = approve.grab().toImage().pixelColor(4, approve.height() // 2)
+        assert enabled != disabled, mode
+        page.close()
+    qapp.setStyleSheet("")

@@ -82,7 +82,6 @@ QPushButton {
     padding: 6px 12px;
     min-height: 18px;
 }
-QPushButton:disabled { opacity: 0.45; }
 QTableWidget { border-radius: 8px; gridline-color: transparent; }
 QHeaderView::section {
     padding: 6px 8px;
@@ -173,6 +172,7 @@ QPushButton#primary { background: #1f8f78; color: #f4fffb; border: none; }
 QPushButton#primary:hover { background: #27a88c; }
 QPushButton#danger { background: #8f3a34; color: #fff6f4; border: none; }
 QPushButton#danger:hover { background: #a54840; }
+QPushButton:disabled, QPushButton[role="primary"]:disabled, QPushButton[role="danger"]:disabled { background: #1a2130; color: #5d6a7e; border: 1px solid #263044; }
 QStatusBar { background: #0e1219; color: #b7c3d4; }
 QToolTip { background: #1b2433; color: #e7ecf3; border: 1px solid #33415a; }
 QLabel#banner[level="warn"] { background: #3a3018; color: #f0d59a; border: 1px solid #6a5420; }
@@ -217,6 +217,7 @@ QPushButton#primary { background: #0f766e; color: #f4fffb; border: none; }
 QPushButton#primary:hover { background: #149184; }
 QPushButton#danger { background: #a33b32; color: #fff6f4; border: none; }
 QPushButton#danger:hover { background: #b6493f; }
+QPushButton:disabled, QPushButton[role="primary"]:disabled, QPushButton[role="danger"]:disabled { background: #eef1f5; color: #9aa5b3; border: 1px solid #d5dce5; }
 QStatusBar { background: #e6edf2; color: #3d4c5f; }
 QToolTip { background: #ffffff; color: #1c2430; border: 1px solid #c9d2de; }
 QLabel#banner[level="warn"] { background: #fff4d8; color: #6a4b10; border: 1px solid #e3c27a; }
