@@ -241,6 +241,20 @@ class TestCLI(unittest.TestCase):
         executed = [json.loads(l) for l in self.audit_path.read_text().splitlines() if '"executed"' in l]
         self.assertEqual(executed[-1]["params"]["argv"], approved[4:])
 
+    @unittest.skipUnless(os.name == "nt", "PATHEXT lookup in the working directory is Windows behaviour")
+    def test_run_starts_a_batch_file_found_by_name(self):
+        # `run ... -- tool.cmd` used to resolve and bind the .cmd but then fail with WinError 2 at launch,
+        # after an approval had already been spent.
+        (self.root / "tool.cmd").write_text("@echo off\r\necho ran> ran.txt\r\n")
+        old = os.getcwd()
+        os.chdir(self.root)
+        try:
+            code, _, err = self._run("read_order", "--", "tool.cmd")
+        finally:
+            os.chdir(old)
+        self.assertEqual(code, 0, err)
+        self.assertTrue((self.root / "ran.txt").exists())
+
     def test_run_refuses_a_param_named_argv(self):
         code, _, _ = self._run("read_order", "--param", "argv=x", "--", sys.executable, "-c", "print(1)")
         self.assertEqual(code, 4)

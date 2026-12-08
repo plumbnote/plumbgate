@@ -135,8 +135,10 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     params = _parse_params(args.param, args.param_json)
 
-    def tool_fn(argv: list[str], **_params: Any) -> subprocess.CompletedProcess:
-        return subprocess.run(argv, capture_output=False)  # runs exactly the argv the approval is bound to
+    def tool_fn(argv: list[str], exe: str | None = None, **_params: Any) -> subprocess.CompletedProcess:
+        # Runs the bound argv with argv[0] replaced by the bound program path: on Windows `which` finds
+        # `npm` -> npm.cmd or a .cmd in the working directory, which CreateProcess cannot start by name.
+        return subprocess.run([exe, *argv[1:]] if exe else argv, capture_output=False)
 
     # The command line, the working directory and the program argv[0] resolves to are bound into
     # the request: the same argv run from another directory or PATH is another command.
