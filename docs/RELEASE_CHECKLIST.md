@@ -18,16 +18,14 @@ Use this checklist before tagging a `vX.Y.Z` release or publishing a GitHub rele
   ```sh
   python -m plumbgate test policies/support-refunds.tests.json
   ```
-- [ ] **Demo backwards compatibility (byte-identical stdout):**
+- [ ] **End-to-end demo (real engine, simulated agent/tools/reviewer) exits 0:**
   ```sh
   python demo/run.py
   ```
-  Expected exact output:
-  ```text
-  read_order       allow
-  refund_order     request approval
-  delete_order     deny
-  ```
+  Last line must be `Demo passed: 1 allowed, 1 approved and executed exactly once, 7 blocked.`
+- [ ] **Adversarial and race suites pass on Windows and Linux** (part of the core suite: `tests/test_adversarial.py`, `tests/test_mcp_proxy.py`).
+- [ ] **Installer default version** (`install.ps1`, `install.sh`, README pin) points at the tag being released.
+- [ ] **PyPI trusted publisher** is registered for owner `plumbnote`, repository `plumbgate`, workflow `publish.yml`, environment `pypi` (founder-side, pending as of 1.2.0 preparation).
 - [ ] **Offscreen GUI tests (Ubuntu + Windows, Python 3.9+):**
   ```sh
   QT_QPA_PLATFORM=offscreen python -m pytest tests_gui -q

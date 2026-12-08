@@ -64,6 +64,17 @@ class SettingsPage(QWidget):
         form.addRow("", self.sync_theme)
         form.addRow("Reviewer", self.reviewer)
         form.addRow("Data directory", self.data_dir)
+        integrity = QHBoxLayout()
+        self.audit_integrity = QLabel()
+        self.audit_integrity.setObjectName("auditIntegrity")
+        self.audit_integrity.setWordWrap(True)
+        self.audit_integrity.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.btn_verify_audit = QPushButton("Verify")
+        self.btn_verify_audit.setObjectName("verifyAuditBtn")
+        self.btn_verify_audit.setToolTip("Re-check the audit log hash chain for edited, removed or reordered entries")
+        integrity.addWidget(self.audit_integrity, 1)
+        integrity.addWidget(self.btn_verify_audit)
+        form.addRow("Audit log", integrity)
         root.addLayout(form)
 
         about_title = QLabel("About")
@@ -99,6 +110,7 @@ class SettingsPage(QWidget):
         self.reviewer.editingFinished.connect(self._on_reviewer)
         self.reviewer.textChanged.connect(self._on_reviewer_text)
         self.btn_refresh_providers.clicked.connect(self.refresh_providers)
+        self.btn_verify_audit.clicked.connect(self.verify_audit)
         self.sync_theme.toggled.connect(self.ctx.set_sync_plumbcenter_theme)
         self.ctx.providers_changed.connect(self.refresh_providers)
         self.ctx.theme_changed.connect(lambda _t: self._sync_theme_widgets())
@@ -123,6 +135,21 @@ class SettingsPage(QWidget):
             "stored, or shown. Plumbnote. MIT license."
         )
         self.refresh_providers()
+        self.verify_audit()
+
+    def verify_audit(self) -> None:
+        """Show whether the audit log's hash chain is intact."""
+        result = self.ctx.make_audit().verify(allow_legacy=True)
+        if result.ok and result.legacy:
+            self.audit_integrity.setText(
+                f"PARTLY UNVERIFIED: {result.legacy} entries at the start have no hash (written before 1.2, "
+                f"or inserted). The {result.chained} chained entries after them are intact."
+            )
+        elif result.ok:
+            self.audit_integrity.setText(f"Hash chain intact: {result.chained} entries verified.")
+        else:
+            more = f" (+{len(result.problems) - 1} more)" if len(result.problems) > 1 else ""
+            self.audit_integrity.setText(f"INTEGRITY CHECK FAILED: {result.problems[0]}{more}")
 
     def _sync_theme_widgets(self) -> None:
         preference = self.ctx.theme_preference()

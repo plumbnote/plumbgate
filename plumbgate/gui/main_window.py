@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import plumbgate
-from PySide6.QtCore import QByteArray, QSize, Qt, QTimer
+from PySide6.QtCore import QByteArray, Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QHBoxLayout,
@@ -26,19 +26,42 @@ from plumbgate.gui.theme import apply_theme
 
 
 class NavButton(QPushButton):
+    """Sidebar row: drawn icon, label, then an optional badge on the right."""
+
     def __init__(self, text: str, kind: str, object_name: str, *, badge: bool = False, parent=None) -> None:
-        super().__init__(nav_icon(kind), text, parent)
+        super().__init__(parent)
+        self.kind = kind
+        self.setAccessibleName(text)  # the button itself has no text; the label child carries it
         self.setObjectName(object_name)
         self.setProperty("nav", "true")
         self.setCheckable(True)
         self.setCursor(Qt.PointingHandCursor)
-        self.setIconSize(QSize(18, 18))
         self.setMinimumHeight(36)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(10, 4, 8, 4)
+        row.setSpacing(8)
+        self.icon_label = QLabel()
+        self.icon_label.setObjectName("navIcon")
+        self.icon_label.setFixedSize(18, 18)
+        self.icon_label.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.text_label = QLabel(text)
+        self.text_label.setObjectName("navLabel")
+        self.text_label.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        row.addWidget(self.icon_label)
+        row.addWidget(self.text_label)
+        row.addStretch(1)
         self.badge: QLabel | None = None
         if badge:
-            self.badge = QLabel(self)
+            self.badge = QLabel()
             self.badge.setObjectName("pendingBadge")
+            self.badge.setAttribute(Qt.WA_TransparentForMouseEvents, True)
             self.badge.hide()
+            row.addWidget(self.badge)
+        self.set_icon_color("#d5efe8")
+
+    def set_icon_color(self, color: str) -> None:
+        pixmap = nav_icon(self.kind, color).pixmap(18, 18)
+        self.icon_label.setPixmap(pixmap)
 
     def set_badge(self, count: int) -> None:
         if self.badge is None:
@@ -48,19 +71,6 @@ class NavButton(QPushButton):
             self.badge.setVisible(True)
         else:
             self.badge.hide()
-        self._place_badge()
-
-    def resizeEvent(self, event) -> None:
-        super().resizeEvent(event)
-        self._place_badge()
-
-    def _place_badge(self) -> None:
-        if self.badge is None or not self.badge.isVisible():
-            return
-        self.badge.adjustSize()
-        x = max(0, self.width() - self.badge.width() - 10)
-        y = max(0, (self.height() - self.badge.height()) // 2)
-        self.badge.move(x, y)
 
 
 class MainWindow(QMainWindow):
@@ -76,6 +86,8 @@ class MainWindow(QMainWindow):
         self.resize(1200, 760)
         self._build()
         apply_theme(self._app(), ctx.resolved_theme())
+        self._sync_nav_icons(ctx.resolved_theme())
+        self.ctx.theme_changed.connect(self._sync_nav_icons)
         self._restore_geometry()
         self._install_shortcuts()
         self.ctx.start_watching()
@@ -85,6 +97,11 @@ class MainWindow(QMainWindow):
         self._timer.start()
         self.show_page(0)
         self._poll()
+
+    def _sync_nav_icons(self, mode: str) -> None:
+        color = "#1c2838" if mode == "light" else "#d5efe8"
+        for button in self._nav_buttons:
+            button.set_icon_color(color)
 
     def _app(self):
         from PySide6.QtWidgets import QApplication

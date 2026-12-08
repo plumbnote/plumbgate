@@ -7,6 +7,8 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
+    QFormLayout,
+    QHeaderView,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -34,7 +36,14 @@ def confirm_question(parent, title: str, text: str):
     return QMessageBox.question(parent, title, text)
 
 
-_STATUSES = ("All", "Pending", "Approved", "Rejected", "Consumed")
+_STATUSES = ("All", "Pending", "Approved", "Rejected", "Consumed", "Cancelled", "Expired")
+
+
+def _short_ts(value: str | None) -> str:
+    text = (value or "").strip()
+    if len(text) >= 16 and text[10] == "T":
+        return text[:10] + " " + text[11:16]
+    return text
 
 
 class ApprovalQueuePage(QWidget):
@@ -63,6 +72,12 @@ class ApprovalQueuePage(QWidget):
         title = QLabel("Approval Queue")
         title.setObjectName("sectionTitle")
         root.addWidget(title)
+        mode = QLabel(
+            "Live enforcement: approving here releases one real agent call, exactly as shown, once."
+        )
+        mode.setObjectName("modeNote")
+        mode.setWordWrap(True)
+        root.addWidget(mode)
         self.banner = Banner()
         root.addWidget(self.banner)
 
@@ -87,10 +102,14 @@ class ApprovalQueuePage(QWidget):
         self.queue_table.setHorizontalHeaderLabels(
             ["Status", "Action", "Request id", "Requested at", "Risk"]
         )
-        self.queue_table.horizontalHeader().setStretchLastSection(True)
+        header = self.queue_table.horizontalHeader()
+        header.setStretchLastSection(True)
+        header.setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(4, QHeaderView.ResizeToContents)
         self.queue_table.setSelectionBehavior(QTableWidget.SelectRows)
         self.queue_table.setSelectionMode(QTableWidget.SingleSelection)
         self.queue_table.verticalHeader().setVisible(False)
+        self.queue_table.verticalHeader().setDefaultSectionSize(32)
         self.queue_table.setEditTriggers(QTableWidget.NoEditTriggers)
         self.empty_state = QLabel(
             "No requests in this view. When an agent calls a tool that your policy marks "
@@ -144,16 +163,13 @@ class ApprovalQueuePage(QWidget):
         self.params_view.setToolTip("Full request parameters")
         detail_layout.addWidget(self.params_view, 1)
 
-        who = QHBoxLayout()
+        who = QFormLayout()
         self.detail_reviewer = QLabel("—")
         self.detail_reviewer.setObjectName("detailReviewer")
         self.detail_reviewed_at = QLabel("—")
         self.detail_reviewed_at.setObjectName("detailReviewedAt")
-        who.addWidget(QLabel("Reviewer"))
-        who.addWidget(self.detail_reviewer)
-        who.addWidget(QLabel("Reviewed"))
-        who.addWidget(self.detail_reviewed_at)
-        who.addStretch(1)
+        who.addRow("Reviewer", self.detail_reviewer)
+        who.addRow("Reviewed at", self.detail_reviewed_at)
         detail_layout.addLayout(who)
 
         self.reviewer_name = QLineEdit()
@@ -171,12 +187,18 @@ class ApprovalQueuePage(QWidget):
         actions = QHBoxLayout()
         self.btn_approve = QPushButton("Approve")
         self.btn_approve.setObjectName("btnApprove")
+        self.btn_approve.setProperty("role", "primary")
         self.btn_approve.setToolTip("Approve the selected pending request")
         self.btn_reject = QPushButton("Reject")
         self.btn_reject.setObjectName("btnReject")
+        self.btn_reject.setProperty("role", "danger")
         self.btn_reject.setToolTip("Reject the selected pending request")
+        self.btn_cancel = QPushButton("Cancel / revoke")
+        self.btn_cancel.setObjectName("btnCancel")
+        self.btn_cancel.setToolTip("Cancel a pending request, or revoke an approval that has not been used yet")
         actions.addWidget(self.btn_approve)
         actions.addWidget(self.btn_reject)
+        actions.addWidget(self.btn_cancel)
         actions.addStretch(1)
         detail_layout.addLayout(actions)
         splitter.addWidget(detail)
@@ -189,6 +211,7 @@ class ApprovalQueuePage(QWidget):
         self.reviewer_name.textChanged.connect(self._on_reviewer_changed)
         self.btn_approve.clicked.connect(lambda: self._decide("approve"))
         self.btn_reject.clicked.connect(lambda: self._decide("reject"))
+        self.btn_cancel.clicked.connect(lambda: self._decide("cancel"))
 
     def refresh(self, force: bool = False) -> None:
         warning = json_warning(self.ctx.queue_path())
@@ -249,7 +272,7 @@ class ApprovalQueuePage(QWidget):
             request.status,
             request.action,
             request.id,
-            request.requested_at,
+            _short_ts(request.requested_at),
             risk.level,
         ]
         for column, value in enumerate(values):
@@ -257,6 +280,14 @@ class ApprovalQueuePage(QWidget):
             if column == 0:
                 item.setData(Qt.UserRole, request.id)
             self.queue_table.setItem(row, column, item)
+        badge = RiskBadge()
+        badge.set_risk(risk.level, risk.reasons)
+        holder = QWidget()
+        chip = QHBoxLayout(holder)
+        chip.setContentsMargins(6, 2, 6, 2)
+        chip.addWidget(badge)
+        chip.addStretch(1)
+        self.queue_table.setCellWidget(row, 4, holder)
 
     def _on_selection(self) -> None:
         request = self._request_for_row(self.queue_table.currentRow())
@@ -292,6 +323,10 @@ class ApprovalQueuePage(QWidget):
         self.detail_id.setText(request.id)
         self.detail_requested.setText(request.requested_at or "—")
         self.detail_status.setText(request.status)
+        open_request = request.status in ("pending", "approved")
+        self.detail_status.setToolTip(
+            f"Expires {request.expires_at} unless used first" if open_request and request.expires_at else ""
+        )
         self.detail_risk.set_risk(risk.level, risk.reasons)
         self.risk_reasons.setText("\n".join(risk.reasons) or "No elevated risk signals")
         self.params_view.setPlainText(json.dumps(params, indent=2, default=str))
@@ -300,8 +335,7 @@ class ApprovalQueuePage(QWidget):
         self.reviewer_note.blockSignals(True)
         self.reviewer_note.setPlainText(request.note or "")
         self.reviewer_note.blockSignals(False)
-        pending = request.status == "pending"
-        self.reviewer_note.setReadOnly(not pending)
+        self.reviewer_note.setReadOnly(not open_request)
         self._update_buttons()
 
     def _clear_detail(self) -> None:
@@ -331,10 +365,11 @@ class ApprovalQueuePage(QWidget):
         named = bool(self.reviewer_name.text().strip())
         self.btn_approve.setEnabled(pending and named)
         self.btn_reject.setEnabled(pending and named)
+        self.btn_cancel.setEnabled(request is not None and request.status in ("pending", "approved") and named)
 
     def _decide(self, verb: str) -> None:
         request = self._displayed
-        if request is None or request.status != "pending":
+        if request is None or request.status not in (("pending", "approved") if verb == "cancel" else ("pending",)):
             return
         reviewer = self.reviewer_name.text().strip()
         if not reviewer:
@@ -342,16 +377,13 @@ class ApprovalQueuePage(QWidget):
             self.reviewer_name.setFocus()
             return
         self.ctx.set_reviewer(reviewer)
-        if not self._confirm_high(request, verb):
+        if verb != "cancel" and not self._confirm_high(request, verb):
             return
         note = self.reviewer_note.toPlainText().strip() or None
         try:
             queue = self.ctx.make_queue()
             audit = self.ctx.make_audit()
-            if verb == "approve":
-                updated = queue.approve(request.id, reviewer, note, audit=audit)
-            else:
-                updated = queue.reject(request.id, reviewer, note, audit=audit)
+            updated = getattr(queue, verb)(request.id, reviewer, note, audit=audit)  # approve | reject | cancel
         except (ApprovalError, ValueError) as exc:
             self.banner.show_warning(str(exc))
             return
@@ -364,7 +396,7 @@ class ApprovalQueuePage(QWidget):
         risk = assess(request.action, params)
         if risk.level != "high":
             return True
-        title = "Approve high-risk action?" if verb == "approve" else "Reject high-risk action?"
+        title = f"{verb.capitalize()} high-risk action?"
         detail = "\n".join(risk.reasons) or "This action looks high risk."
         answer = confirm_question(self, title, f"{request.action}\n\n{detail}")
         return answer == QMessageBox.StandardButton.Yes

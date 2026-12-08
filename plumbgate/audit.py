@@ -3,11 +3,38 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import sys
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from hashlib import sha256
 from io import StringIO
 from pathlib import Path
 from typing import Any, Iterable, TextIO
+
+from ._lock import file_lock
+
+GENESIS = "0" * 64
+
+
+def _entry_hash(entry: dict[str, Any]) -> str:
+    """SHA-256 over the canonical JSON of an entry without its own ``hash`` field."""
+    body = {k: v for k, v in entry.items() if k != "hash"}
+    return sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+@dataclass
+class AuditVerification:
+    """Result of AuditLog.verify()."""
+    entries: int = 0
+    chained: int = 0
+    legacy: int = 0  # entries written before hash chaining existed (cannot be verified)
+    head: str = GENESIS  # hash of the last chained entry; store it elsewhere to detect tail truncation
+    problems: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return not self.problems
 
 
 CSV_COLUMNS = [
@@ -150,12 +177,102 @@ class AuditLog:
             return 0.0
 
     def record(self, event: str, **fields: Any) -> None:
-        """Append an audit event."""
-        entry = {"ts": _utc_now_iso(), "event": event}
+        """Append an audit event, chained to the previous one by hash.
+
+        Each entry stores ``prev`` (the previous entry's hash) and its own ``hash``, so an
+        edited, inserted, reordered or removed entry is detected by ``verify()``.
+        """
+        entry: dict[str, Any] = {"ts": _utc_now_iso(), "event": event}
         entry.update(fields)
-        line = json.dumps(entry, separators=(",", ":"))
-        with self.path.open("a", encoding="utf-8") as f:
-            f.write(line + "\n")
+        with file_lock(self.path):
+            prev, ends_clean = self._tail()
+            entry["prev"] = prev
+            # Round-trip first so the hash covers exactly what a reader will parse back.
+            entry = json.loads(json.dumps(entry, default=str))
+            entry["hash"] = _entry_hash(entry)
+            line = json.dumps(entry, separators=(",", ":"))
+            with self.path.open("ab") as f:
+                if not ends_clean:
+                    f.write(b"\n")  # a crash left a partial line; keep this entry on its own line
+                f.write(line.encode("utf-8") + b"\n")
+                f.flush()
+                os.fsync(f.fileno())
+
+    def _tail(self) -> tuple[str, bool]:
+        """Return (hash of the last chained entry, whether the file ends with a newline)."""
+        try:
+            size = self.path.stat().st_size
+        except OSError:
+            return GENESIS, True
+        if size == 0:
+            return GENESIS, True
+        with self.path.open("rb") as f:
+            for chunk in (65536, size):  # usually the tail is enough; fall back to the whole file
+                f.seek(max(0, size - chunk))
+                data = f.read()
+                for raw in reversed(data.splitlines()):
+                    try:
+                        entry = json.loads(raw.decode("utf-8"))
+                    except ValueError:
+                        continue
+                    if isinstance(entry, dict) and isinstance(entry.get("hash"), str):
+                        return entry["hash"], data.endswith(b"\n")
+        return GENESIS, data.endswith(b"\n")
+
+    def verify(self, allow_legacy: bool = False) -> AuditVerification:
+        """Check the hash chain. Reports malformed lines, edited entries, broken links and
+        entries without a hash.
+
+        ``allow_legacy`` accepts unhashed entries *before the first chained entry* (a log
+        started by a pre-1.2 version). They cannot be verified, and an entry inserted at
+        the top looks the same, so this is opt-in.
+
+        Removing entries from the *end* of the file cannot be detected from the file alone;
+        compare ``head`` with a copy kept elsewhere for that.
+        """
+        result = AuditVerification()
+        if not self.path.exists():
+            return result
+        try:
+            with file_lock(self.path):  # never read a line that is still being appended
+                lines = self.path.read_bytes().splitlines()
+        except OSError as e:
+            result.problems.append(f"cannot read {self.path}: {e}")
+            return result
+        chain_started = False
+        first_legacy = 0
+        for line_num, raw in enumerate(lines, 1):
+            if not raw.strip():
+                continue
+            try:
+                entry = json.loads(raw.decode("utf-8"))
+            except ValueError:
+                entry = None
+            if not isinstance(entry, dict):
+                result.problems.append(f"line {line_num}: malformed (partial write or tampering)")
+                continue
+            result.entries += 1
+            if "hash" not in entry:
+                if chain_started:
+                    result.problems.append(f"line {line_num}: entry without hash inside the chain")
+                else:
+                    result.legacy += 1
+                    first_legacy = first_legacy or line_num
+                continue
+            chain_started = True
+            result.chained += 1
+            if entry.get("prev") != result.head:
+                result.problems.append(f"line {line_num}: chain broken (entries removed, inserted or reordered before it)")
+            if entry["hash"] != _entry_hash(entry):
+                result.problems.append(f"line {line_num}: entry was modified (hash mismatch)")
+            if isinstance(entry["hash"], str):
+                result.head = entry["hash"]
+        if result.legacy and not allow_legacy:
+            result.problems.insert(0, (
+                f"line {first_legacy}: entry without hash ({result.legacy} before the first chained entry: "
+                "inserted, or written by a pre-1.2 version; accept pre-1.2 entries with --allow-legacy)"
+            ))
+        return result
 
     def _read_entries(self, warn: bool = False) -> tuple[list[dict[str, Any]], int]:
         malformed = 0

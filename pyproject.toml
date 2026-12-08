@@ -1,16 +1,16 @@
 [project]
 name = "plumbgate"
 dynamic = ["version"]
-description = "An approval policy engine and native desktop app for agent tool calls"
+description = "Deterministic policy and human approval for AI agent tool calls: default-deny engine, single-use approvals, tamper-evident audit log, desktop app"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.8"
 authors = [
     { name = "Plumbnote" },
 ]
-keywords = ["agent-governance", "approval-workflows", "policy-as-code", "ai-agents", "pyside6"]
+keywords = ["agent-governance", "approval-workflows", "policy-as-code", "ai-agents", "mcp", "human-in-the-loop", "pyside6"]
 classifiers = [
-    "Development Status :: 5 - Production/Stable",
+    "Development Status :: 4 - Beta",
     "Environment :: Console",
     "Environment :: X11 Applications :: Qt",
     "Intended Audience :: Developers",
@@ -26,10 +26,10 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/stepan4002/plumbgate"
-Repository = "https://github.com/stepan4002/plumbgate"
-Issues = "https://github.com/stepan4002/plumbgate/issues"
-Changelog = "https://github.com/stepan4002/plumbgate/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/plumbnote/plumbgate"
+Repository = "https://github.com/plumbnote/plumbgate"
+Issues = "https://github.com/plumbnote/plumbgate/issues"
+Changelog = "https://github.com/plumbnote/plumbgate/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 gui = [

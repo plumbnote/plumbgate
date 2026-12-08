@@ -113,6 +113,22 @@ QLabel#pendingBadge {
     background: #c4493a;
     color: white;
 }
+QPushButton[role="primary"] {
+    background: #1f7a4d;
+    color: #f4fff8;
+    border: none;
+    font-weight: 600;
+    padding: 6px 16px;
+}
+QPushButton[role="primary"]:hover { background: #25925d; }
+QPushButton[role="danger"] {
+    background: #a33b32;
+    color: #fff6f4;
+    border: none;
+    font-weight: 600;
+    padding: 6px 16px;
+}
+QPushButton[role="danger"]:hover { background: #b6493f; }
 QLabel[risk="low"] { background: #14362c; color: #8ee0c2; border-radius: 9px; padding: 2px 8px; }
 QLabel[risk="medium"] { background: #3d3214; color: #f0d59a; border-radius: 9px; padding: 2px 8px; }
 QLabel[risk="high"] { background: #3d1e1c; color: #f3b7b0; border-radius: 9px; padding: 2px 8px; }

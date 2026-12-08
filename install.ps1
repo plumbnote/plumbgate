@@ -1,5 +1,5 @@
 # PlumbGate installer for Windows (PowerShell 5.1+).
-#   irm https://raw.githubusercontent.com/stepan4002/plumbgate/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/plumbnote/plumbgate/main/install.ps1 | iex
 # Installs into a private virtualenv, puts `plumbgate` and `plumbgate-gui` on your user PATH,
 # and adds a Start Menu shortcut for the desktop app.
 # Overrides: PLUMBGATE_VERSION (tag, default v1.1.1), PLUMBGATE_SOURCE (any pip source),
@@ -7,7 +7,7 @@
 $ErrorActionPreference = 'Stop'
 
 $Version = if ($env:PLUMBGATE_VERSION) { $env:PLUMBGATE_VERSION } else { 'v1.1.1' }
-$Source = if ($env:PLUMBGATE_SOURCE) { $env:PLUMBGATE_SOURCE } else { "https://github.com/stepan4002/plumbgate/archive/refs/tags/$Version.zip" }
+$Source = if ($env:PLUMBGATE_SOURCE) { $env:PLUMBGATE_SOURCE } else { "https://github.com/plumbnote/plumbgate/archive/refs/tags/$Version.zip" }
 $InstallDir = if ($env:PLUMBGATE_INSTALL_DIR) { $env:PLUMBGATE_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'PlumbGate' }
 $Venv = Join-Path $InstallDir 'venv'
 $BinDir = Join-Path $InstallDir 'bin'

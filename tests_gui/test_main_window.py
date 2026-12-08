@@ -98,33 +98,87 @@ def test_main_reuses_qapplication(data_dir, qapp):
     assert any(widget.objectName() == "mainWindow" for widget in qapp.topLevelWidgets())
 
 
+def test_rules_table_outranks_validation_and_icons(ctx, qapp):
+    """Items 1 and 2: rules table stretch, checklist icons, badge on the right."""
+    from PySide6.QtGui import QImage
+    from PySide6.QtWidgets import QListWidget, QTableWidget
+
+    from plumbgate.gui.icons import nav_icon
+    from plumbgate.gui.main_window import MainWindow
+
+    path = _seed(ctx)
+    window = MainWindow(ctx)
+    window.page_policy.load_path(path)
+    window.page_policy._add_case("read_order", {}, "allow")
+    window.page_policy._add_case("delete_order", {}, "allow")
+    window.page_policy.run_cases_clicked()
+    window.resize(1200, 760)
+    window.show()
+    window.show_page(0)
+    qapp.processEvents()
+
+    rules = window.page_policy.findChild(QTableWidget, "ruleTable")
+    validation = window.page_policy.findChild(QListWidget, "validationList")
+    cases = window.page_policy.findChild(QTableWidget, "caseTable")
+    assert rules.rowCount() == 3
+    assert rules.height() > validation.height()
+    assert validation.height() <= 80
+    assert rules.viewport().height() >= rules.rowHeight(0) * 3
+    assert cases.item(0, 3).text() == "PASS"
+    assert cases.item(1, 3).text() == "FAIL"
+
+    queue = window.findChild(QPushButton, "navApprovalQueue")
+    badge = queue.findChild(QLabel, "pendingBadge")
+    label = queue.findChild(QLabel, "navLabel")
+    icon = queue.findChild(QLabel, "navIcon")
+    assert badge.isVisible()
+    assert badge.geometry().left() >= label.geometry().right() - 2
+    assert badge.geometry().left() > icon.geometry().right()
+
+    samples = []
+    for kind in ("policy", "queue", "audit", "settings"):
+        image = nav_icon(kind, "#ffffff").pixmap(24, 24).toImage().convertToFormat(QImage.Format_RGBA8888)
+        samples.append(bytes(image.constBits()))
+    assert len(set(samples)) == 4
+    audit = nav_icon("audit", "#ffffff").pixmap(24, 24).toImage()
+
+    def ink(x: int, y: int) -> bool:
+        return audit.pixelColor(x, y).alpha() > 40
+
+    assert not ink(4, 12)
+
+
 def test_page_screenshots(ctx, qapp):
+    from PySide6.QtWidgets import QTableWidget
+
     from plumbgate.gui.main_window import MainWindow
 
     path = _seed(ctx)
     ctx.set_theme_preference("dark")
     window = MainWindow(ctx)
-    window.page_policy.load_path(path)
-    window.page_policy.findChild(QLineEdit, "simAction").setText("refund_order")
-    window.page_policy.findChild(QPushButton, "btnSimulate").click()
+    page = window.page_policy
+    page.load_path(path)
+    page._add_case("read_order", {}, "allow")
+    page._add_case("delete_order", {}, "allow")
+    page.run_cases_clicked()
+    page.findChild(QLineEdit, "simAction").setText("refund_order")
+    page.findChild(QPushButton, "btnSimulate").click()
     window.page_queue.findChild(QLineEdit, "reviewerName").setText("ada")
-    window.show_page(0)
     qapp.processEvents()
-    shots = [
-        grab(window, "policy_studio"),
-    ]
-    window.show_page(1)
-    qapp.processEvents()
-    shots.append(grab(window, "approval_queue"))
-    window.show_page(2)
-    qapp.processEvents()
-    shots.append(grab(window, "audit_trail"))
-    window.show_page(3)
-    from PySide6.QtWidgets import QComboBox
+    cases = page.findChild(QTableWidget, "caseTable")
+    assert cases.item(0, 3).text() == "PASS"
+    assert cases.item(1, 3).text() == "FAIL"
 
-    window.findChild(QComboBox, "themeCombo").setCurrentText("Light")
-    qapp.processEvents()
-    shots.append(grab(window, "settings"))
+    shots = []
+    pages = ("policy_studio", "approval_queue", "audit_trail", "settings")
+    for theme in ("dark", "light"):
+        ctx.set_theme_preference(theme)
+        qapp.processEvents()
+        for index, name in enumerate(pages):
+            window.show_page(index)
+            qapp.processEvents()
+            shots.append(grab(window, f"{name}_{theme}"))
+    assert len(shots) == 8
     for shot in shots:
         assert shot.exists()
-        assert shot.stat().st_size > 0
+        assert shot.stat().st_size > 1000

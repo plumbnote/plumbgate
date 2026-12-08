@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,92 @@ LEGACY_REQUEST_APPROVAL = "request approval"
 class PolicyError(Exception):
     """Raised when a policy file is invalid."""
     pass
+
+
+_PRIMITIVES = (str, int, float, bool, type(None))
+_PARAM_TYPES = {
+    "string": lambda v: isinstance(v, str),
+    "integer": lambda v: isinstance(v, int) and not isinstance(v, bool),
+    "number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) != float("inf"),
+    "boolean": lambda v: isinstance(v, bool),
+}
+_PARAM_SPEC_KEYS = {"type", "enum", "min", "max", "max_length", "pattern", "required"}
+
+
+def _same(a: Any, b: Any) -> bool:
+    """Equality that never lets a bool pass for a number (in Python, True == 1)."""
+    if isinstance(a, bool) or isinstance(b, bool):
+        return a is b
+    return a == b
+
+
+def _is_number(v: Any) -> bool:
+    return _PARAM_TYPES["number"](v)
+
+
+def _param_schema_issues(schema: Any) -> list[tuple[str, str]]:
+    """Validate a rule's ``params`` schema. Returns (sub-path, message) pairs."""
+    if not isinstance(schema, dict):
+        return [("", "'params' must be an object mapping parameter name to constraints")]
+    issues: list[tuple[str, str]] = []
+    for name, spec in schema.items():
+        if not isinstance(spec, dict):
+            issues.append((f".{name}", "constraints must be an object"))
+            continue
+        for key in spec:
+            if key not in _PARAM_SPEC_KEYS:
+                issues.append((f".{name}.{key}", f"unknown constraint: {key}"))
+        if "type" in spec and spec["type"] not in _PARAM_TYPES:
+            issues.append((f".{name}.type", f"'type' must be one of {sorted(_PARAM_TYPES)}"))
+        if "enum" in spec and not (
+            isinstance(spec["enum"], list) and spec["enum"] and all(isinstance(v, _PRIMITIVES) for v in spec["enum"])
+        ):
+            issues.append((f".{name}.enum", "'enum' must be a non-empty list of JSON primitives"))
+        for key in ("min", "max"):
+            if key in spec and not _is_number(spec[key]):
+                issues.append((f".{name}.{key}", f"'{key}' must be a number"))
+        if "max_length" in spec and not (_PARAM_TYPES["integer"](spec["max_length"]) and spec["max_length"] >= 0):
+            issues.append((f".{name}.max_length", "'max_length' must be a non-negative integer"))
+        if "pattern" in spec:
+            try:
+                re.compile(spec["pattern"])
+            except (re.error, TypeError):
+                issues.append((f".{name}.pattern", "'pattern' must be a valid regular expression"))
+        if "required" in spec and not isinstance(spec["required"], bool):
+            issues.append((f".{name}.required", "'required' must be true or false"))
+    return issues
+
+
+def _check_params(schema: dict[str, dict[str, Any]], params: dict[str, Any]) -> str | None:
+    """Return why ``params`` violate ``schema``, or None when they are valid."""
+    for name in params:
+        if name not in schema:
+            return f"unexpected parameter '{name}'"
+    for name, spec in schema.items():
+        if name not in params:
+            if spec.get("required", True):
+                return f"missing required parameter '{name}'"
+            continue
+        value = params[name]
+        if "type" in spec and not _PARAM_TYPES[spec["type"]](value):
+            return f"parameter '{name}' must be of type {spec['type']}"
+        if "enum" in spec and not any(_same(value, allowed) for allowed in spec["enum"]):
+            return f"parameter '{name}' is not one of the allowed values"
+        if "min" in spec or "max" in spec:
+            if not _is_number(value):
+                return f"parameter '{name}' must be a number"
+            if "min" in spec and value < spec["min"]:
+                return f"parameter '{name}' is below the minimum {spec['min']}"
+            if "max" in spec and value > spec["max"]:
+                return f"parameter '{name}' is above the maximum {spec['max']}"
+        if "max_length" in spec or "pattern" in spec:
+            if not isinstance(value, str):
+                return f"parameter '{name}' must be a string"
+            if "max_length" in spec and len(value) > spec["max_length"]:
+                return f"parameter '{name}' is longer than {spec['max_length']} characters"
+            if "pattern" in spec and not re.fullmatch(spec["pattern"], value):
+                return f"parameter '{name}' does not match the required pattern"
+    return None
 
 
 @dataclass(frozen=True)
@@ -72,7 +159,7 @@ def validate_policy_dict(data: Any) -> list[ValidationIssue]:
         return issues
 
     seen_actions: set[tuple[str, str]] = set()
-    allowed_rule_keys = {"action", "decision", "reason", "match"}
+    allowed_rule_keys = {"action", "decision", "reason", "match", "params"}
 
     for idx, rule in enumerate(rules):
         prefix = f"$.rules[{idx}]"
@@ -128,6 +215,10 @@ def validate_policy_dict(data: Any) -> list[ValidationIssue]:
                                 message="match values must be JSON primitives",
                             )
                         )
+
+        if rule.get("params") is not None:
+            for sub, message in _param_schema_issues(rule["params"]):
+                issues.append(ValidationIssue(path=f"{prefix}.params{sub}", message=message))
 
     return issues
 
@@ -196,7 +287,7 @@ class Policy:
             if not isinstance(rule, dict):
                 raise PolicyError(f"{source}: rule {idx}: must be an object")
 
-            allowed_rule_keys = {"action", "decision", "reason", "match"}
+            allowed_rule_keys = {"action", "decision", "reason", "match", "params"}
             for key in rule:
                 if key not in allowed_rule_keys:
                     raise PolicyError(f"{source}: rule {idx}: unknown key: {key}")
@@ -233,11 +324,17 @@ class Policy:
                     if not isinstance(v, (str, int, float, bool, type(None))):
                         raise PolicyError(f"{source}: rule {idx}: match values must be JSON primitives")
 
+            schema = rule.get("params")
+            if schema is not None:
+                for sub, message in _param_schema_issues(schema):
+                    raise PolicyError(f"{source}: rule {idx}: params{sub}: {message}")
+
             normalized_rules.append({
                 "action": action,
                 "decision": decision,
                 "reason": reason,
                 "match": match,
+                "params": schema,
             })
 
         return cls(name=name, default=default, rules=normalized_rules)
@@ -262,6 +359,8 @@ class Policy:
                 entry["reason"] = rule["reason"]
             if rule.get("match") is not None:
                 entry["match"] = dict(rule["match"])
+            if rule.get("params") is not None:
+                entry["params"] = rule["params"]
             serialized_rules.append(entry)
         return {
             "name": self.name,
@@ -282,22 +381,41 @@ class Policy:
         os.replace(temp_path, target)
 
     def evaluate(self, action: str, params: dict[str, Any] | None = None) -> Decision:
-        """Evaluate an action against this policy."""
-        params = params or {}
+        """Evaluate an action against this policy.
+
+        Deterministic: the result depends only on the policy, the action name and the
+        parameter values. First matching rule wins; anything else is denied.
+        """
+        if params is None:
+            params = {}
+        if not isinstance(action, str) or not isinstance(params, dict):
+            return Decision(
+                action=str(action),
+                decision=DENY,
+                reason="malformed call: action must be a string and params an object",
+                policy=self.name,
+                rule_index=None,
+            )
 
         for idx, rule in enumerate(self.rules):
             if rule["action"] != action:
                 continue
 
             match = rule.get("match")
-            if match:
-                all_match = True
-                for k, v in match.items():
-                    if params.get(k) != v:
-                        all_match = False
-                        break
-                if not all_match:
-                    continue
+            if match and not all(_same(params.get(k), v) for k, v in match.items()):
+                continue
+
+            if rule.get("params") is not None:
+                # The rule is selected; invalid parameters fail closed, they never fall through.
+                problem = _check_params(rule["params"], params)
+                if problem:
+                    return Decision(
+                        action=action,
+                        decision=DENY,
+                        reason=f"invalid parameters: {problem}",
+                        policy=self.name,
+                        rule_index=idx,
+                    )
 
             return Decision(
                 action=action,
@@ -314,6 +432,25 @@ class Policy:
             policy=self.name,
             rule_index=None,
         )
+
+    def lint(self) -> list[str]:
+        """Warn about rules that can never fire because an earlier rule always wins."""
+        warnings: list[str] = []
+        for later_idx, later in enumerate(self.rules):
+            later_match = later.get("match") or {}
+            for earlier_idx in range(later_idx):
+                earlier = self.rules[earlier_idx]
+                if earlier["action"] != later["action"]:
+                    continue
+                earlier_match = earlier.get("match") or {}
+                if all(k in later_match and _same(later_match[k], v) for k, v in earlier_match.items()):
+                    kind = "conflict" if earlier["decision"] != later["decision"] else "redundant"
+                    warnings.append(
+                        f"rule {later_idx} ({later['action']} -> {later['decision']}) is unreachable: "
+                        f"rule {earlier_idx} ({earlier['decision']}) always matches first [{kind}]"
+                    )
+                    break
+        return warnings
 
 
 @dataclass(frozen=True)

@@ -1,8 +1,14 @@
-"""Evaluate the proposed actions in a fictional support ticket."""
-import json
+"""Run the PlumbGate end-to-end demo from a source checkout: python demo/run.py
+
+Real policy engine, approval queue and audit log; simulated agent, tools and reviewer.
+Same as `plumbgate demo` once installed.
+"""
+import sys
 from pathlib import Path
 
-ticket = json.loads(Path(__file__).with_name("fixture.json").read_text())
-for action in ticket["actions"]:
-    decision = ticket["policy"].get(action, "deny")
-    print(f"{action:<16} {decision}")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from plumbgate.demo import main  # noqa: E402
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else None))
