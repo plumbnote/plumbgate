@@ -116,3 +116,16 @@ def test_providers_strip_names_and_models_only(ctx, qapp, monkeypatch):
     assert "gpt-test" in text
     assert "api_key" not in text
     assert "example.invalid" not in text
+
+
+def test_date_filter_covers_whole_local_days():
+    # PG-27: bounds are the user's local midnights, converted to UTC, with no lost last second.
+    from datetime import date, datetime, timedelta
+
+    from plumbgate.gui.pages.audit_trail import local_day_bounds
+
+    since, until = local_day_bounds(date(2026, 12, 8), date(2026, 12, 8))
+    local = datetime(2026, 12, 8).astimezone()
+    assert since == local
+    assert until == local + timedelta(days=1) - timedelta(microseconds=1)
+    assert since.utcoffset() == local.utcoffset()

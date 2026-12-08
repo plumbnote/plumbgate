@@ -101,7 +101,7 @@ class ApprovalQueuePage(QWidget):
         self.queue_table = QTableWidget(0, 5)
         self.queue_table.setObjectName("queueTable")
         self.queue_table.setHorizontalHeaderLabels(
-            ["Status", "Action", "Request id", "Requested at", "Risk"]
+            ["Status", "Action", "Request id", "Requested (UTC)", "Risk"]
         )
         header = self.queue_table.horizontalHeader()
         header.setStretchLastSection(True)

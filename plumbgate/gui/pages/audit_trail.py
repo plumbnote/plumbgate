@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, time, timedelta
 from pathlib import Path
 
 from PySide6.QtCore import QDate, Qt, QTimer
@@ -49,7 +50,7 @@ _COLUMNS = (
     "reason",
 )
 _HEADERS = (
-    "Time",
+    "Time (UTC)",
     "Event",
     "Action",
     "Decision",
@@ -71,6 +72,13 @@ _EVENTS = (
     "executed",
 )
 _DECISIONS = ("All", "allow", "request_approval", "deny")
+
+
+def local_day_bounds(first, last):
+    """UTC-aware bounds covering the user's local calendar days ``first`` .. ``last`` inclusive."""
+    since = datetime.combine(first, time.min).astimezone()
+    until = datetime.combine(last + timedelta(days=1), time.min).astimezone() - timedelta(microseconds=1)
+    return since, until
 
 
 class AuditTrailPage(QWidget):
@@ -223,8 +231,7 @@ class AuditTrailPage(QWidget):
         since = None
         until = None
         if self.filter_dates.isChecked():
-            since = self.date_from.date().toString("yyyy-MM-dd")
-            until = self.date_to.date().toString("yyyy-MM-dd") + "T23:59:59Z"
+            since, until = local_day_bounds(self.date_from.date().toPython(), self.date_to.date().toPython())
         try:
             entries = audit.query(
                 text=text,
