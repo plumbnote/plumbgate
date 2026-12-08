@@ -219,8 +219,13 @@ class AuditLog:
                         return entry["hash"], data.endswith(b"\n")
         return GENESIS, data.endswith(b"\n")
 
-    def verify(self) -> AuditVerification:
-        """Check the hash chain. Reports malformed lines, edited entries and broken links.
+    def verify(self, allow_legacy: bool = False) -> AuditVerification:
+        """Check the hash chain. Reports malformed lines, edited entries, broken links and
+        entries without a hash.
+
+        ``allow_legacy`` accepts unhashed entries *before the first chained entry* (a log
+        started by a pre-1.2 version). They cannot be verified, and an entry inserted at
+        the top looks the same, so this is opt-in.
 
         Removing entries from the *end* of the file cannot be detected from the file alone;
         compare ``head`` with a copy kept elsewhere for that.
@@ -235,6 +240,7 @@ class AuditLog:
             result.problems.append(f"cannot read {self.path}: {e}")
             return result
         chain_started = False
+        first_legacy = 0
         for line_num, raw in enumerate(lines, 1):
             if not raw.strip():
                 continue
@@ -251,6 +257,7 @@ class AuditLog:
                     result.problems.append(f"line {line_num}: entry without hash inside the chain")
                 else:
                     result.legacy += 1
+                    first_legacy = first_legacy or line_num
                 continue
             chain_started = True
             result.chained += 1
@@ -260,6 +267,11 @@ class AuditLog:
                 result.problems.append(f"line {line_num}: entry was modified (hash mismatch)")
             if isinstance(entry["hash"], str):
                 result.head = entry["hash"]
+        if result.legacy and not allow_legacy:
+            result.problems.insert(0, (
+                f"line {first_legacy}: entry without hash ({result.legacy} before the first chained entry: "
+                "inserted, or written by a pre-1.2 version; accept pre-1.2 entries with --allow-legacy)"
+            ))
         return result
 
     def _read_entries(self, warn: bool = False) -> tuple[list[dict[str, Any]], int]:

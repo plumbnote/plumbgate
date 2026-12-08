@@ -411,13 +411,31 @@ class TestAuditTamperEvidence(Base):
         problems = self.rewrite([self.lines[0], json.dumps(entry)] + self.lines[2:])
         self.assertEqual(problems, ["line 3: chain broken (entries removed, inserted or reordered before it)"])
 
-    def test_legacy_unchained_prefix_is_counted_not_failed(self):
+    def test_entry_inserted_at_the_top_without_a_hash_is_reported(self):
+        forged = json.dumps({"ts": "2026-01-01T00:00:00Z", "event": "approval_approved", "reviewer": "ceo"})
+        problems = self.rewrite([forged] + self.lines)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("line 1: entry without hash", problems[0])
+
+    def test_pre_1_2_log_needs_explicit_allow_legacy(self):
         legacy = json.dumps({"ts": "2025-01-01T00:00:00Z", "event": "decision", "action": "old"})
         self.audit.path.write_text(legacy + "\n", encoding="utf-8")
         self.audit.record("decision", action="new")
-        result = self.audit.verify()
+        strict = self.audit.verify()
+        self.assertFalse(strict.ok)
+        self.assertIn("--allow-legacy", strict.problems[0])
+        result = self.audit.verify(allow_legacy=True)
         self.assertTrue(result.ok, result.problems)
         self.assertEqual((result.legacy, result.chained), (1, 1))
+
+        from plumbgate.cli import main
+        self.assertEqual(main(["audit", "verify", "--audit", str(self.audit.path)]), 1)
+        self.assertEqual(main(["audit", "verify", "--audit", str(self.audit.path), "--allow-legacy"]), 0)
+
+        # even with the flag, an unhashed entry after the chain started is a problem
+        with self.audit.path.open("a", encoding="utf-8") as f:
+            f.write(legacy + "\n")
+        self.assertFalse(self.audit.verify(allow_legacy=True).ok)
 
 
 if __name__ == "__main__":

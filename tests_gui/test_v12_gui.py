@@ -80,3 +80,8 @@ def test_settings_reports_audit_integrity(ctx, qapp):
     ctx.audit_path().write_text(text, encoding="utf-8")
     page.findChild(QPushButton, "verifyAuditBtn").click()
     assert "FAILED" in label.text() and "line 1" in label.text()
+
+    ctx.audit_path().write_text(json.dumps({"ts": "2025-01-01T00:00:00Z", "event": "decision"}) + chr(10), encoding="utf-8")
+    audit.record("decision", action="read_order", decision="allow")
+    page.verify_audit()
+    assert label.text().startswith("PARTLY UNVERIFIED: 1 entries")

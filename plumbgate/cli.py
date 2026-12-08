@@ -152,10 +152,10 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 def cmd_audit_verify(args: argparse.Namespace) -> int:
     """Verify the audit log hash chain. Exit 1 on any problem."""
-    result = AuditLog(args.audit).verify()
+    result = AuditLog(args.audit).verify(allow_legacy=args.allow_legacy)
     for problem in result.problems:
         print(f"PROBLEM  {problem}")
-    print(f"{result.entries} entries, {result.chained} chained, {result.legacy} legacy (unverifiable)")
+    print(f"{result.entries} entries, {result.chained} chained, {result.legacy} without hash (unverifiable)")
     print(f"head {result.head}")
     print("audit log OK: hash chain intact" if result.ok else "audit log FAILED verification")
     return 0 if result.ok else 1
@@ -298,6 +298,8 @@ def main(argv: list[str] | None = None) -> int:
     p_export.set_defaults(func=cmd_audit)
     p_verify = audit_sub.add_parser("verify", help="Verify the audit log hash chain (tamper evidence)")
     p_verify.add_argument("--audit", required=True, help="Audit log file path")
+    p_verify.add_argument("--allow-legacy", action="store_true",
+                          help="Accept unhashed entries at the start of a log begun by a pre-1.2 version")
     p_verify.set_defaults(func=cmd_audit_verify)
 
     # simulate

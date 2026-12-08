@@ -24,9 +24,9 @@ Prepared on branch `improve/mvp-maturation`; not tagged or published.
 ### Added
 
 - **Parameter constraints**: a rule may carry `params` (`type`, `enum`, `min`, `max`, `max_length`, `pattern`, `required`). A selected rule with invalid, missing or unexpected parameters denies; it does not fall through.
-- **Hash-chained audit log**: each entry stores the previous entry's SHA-256 and its own, and is fsynced. `AuditLog.verify()`, `plumbgate audit verify` and Settings -> Audit log -> Verify report edited, removed, reordered or inserted entries and half-written lines.
+- **Hash-chained audit log**: each entry stores the previous entry's SHA-256 and its own, and is fsynced. `AuditLog.verify()`, `plumbgate audit verify` and Settings -> Audit log -> Verify report edited, removed, reordered or inserted entries, entries without a hash, and half-written lines. A log started by 1.1.x needs `--allow-legacy` (accepted only before the first chained entry) or a fresh file.
 - **`plumbgate demo` / `python demo/run.py`**: end-to-end demo on the real engine (allowed, approved-then-executed-once, denied, bypass attempts, audit verification) with a simulated agent, tools and reviewer. Self-checking exit code.
-- **`plumbgate mcp-proxy`**: stdio MCP gateway that gates `tools/call` (see README for what is and is not verified).
+- **`plumbgate mcp-proxy`**: stdio MCP gateway that gates `tools/call` (see README for what is and is not verified). It forwards exactly the evaluated arguments, refuses the reserved argument name `approval_id`, and answers with a tool error instead of exiting when the queue or audit log is unavailable.
 - **`plumbgate lint`** / `Policy.lint()`: rules that can never fire because an earlier rule always matches first.
 - **`plumbgate approvals cancel`**, a **Cancel / revoke** button and Cancelled / Expired filters in the Approval Queue.
 - `Gate.execute(tool, action, params, approval_id=None)` as the public enforcement entry point.

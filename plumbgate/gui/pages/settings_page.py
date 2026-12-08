@@ -139,10 +139,14 @@ class SettingsPage(QWidget):
 
     def verify_audit(self) -> None:
         """Show whether the audit log's hash chain is intact."""
-        result = self.ctx.make_audit().verify()
-        if result.ok:
-            legacy = f", {result.legacy} older unchained" if result.legacy else ""
-            self.audit_integrity.setText(f"Hash chain intact: {result.chained} entries verified{legacy}.")
+        result = self.ctx.make_audit().verify(allow_legacy=True)
+        if result.ok and result.legacy:
+            self.audit_integrity.setText(
+                f"PARTLY UNVERIFIED: {result.legacy} entries at the start have no hash (written before 1.2, "
+                f"or inserted). The {result.chained} chained entries after them are intact."
+            )
+        elif result.ok:
+            self.audit_integrity.setText(f"Hash chain intact: {result.chained} entries verified.")
         else:
             more = f" (+{len(result.problems) - 1} more)" if len(result.problems) > 1 else ""
             self.audit_integrity.setText(f"INTEGRITY CHECK FAILED: {result.problems[0]}{more}")
