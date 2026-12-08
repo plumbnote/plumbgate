@@ -1,6 +1,9 @@
 """Tests for gate module."""
 from __future__ import annotations
 
+import contextlib
+import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -246,15 +249,62 @@ class TestGate(unittest.TestCase):
         self.assertEqual(result, "read 123")
 
     def test_fail_closed_on_evaluation_error(self):
-        # This is hard to trigger with current implementation, but test that
-        # any exception during evaluation prevents tool execution
-        def bad_policy_eval(action, params):
-            raise RuntimeError("eval failed")
+        class BrokenPolicy(Policy):
+            def evaluate(self, action, params=None):
+                raise RuntimeError("eval failed")
 
-        # We can't easily inject this, so skip - the gate implementation is straightforward
-        pass
+        ran = []
+        gate = Gate(BrokenPolicy.from_dict(self.policy.to_dict()), self.queue, self.audit)
+        with self.assertRaises(RuntimeError):
+            gate.execute(lambda **kw: ran.append(kw), "read_order", {})
+        self.assertEqual(ran, [])
+
+    def test_approval_id_in_params_is_refused_not_consumed(self):
+        # PG-31: a model-supplied approval_id never reaches the approval channel.
+        req = self.queue.submit("refund_order", {"order_id": "123"}, "test")
+        self.queue.approve(req.id, "r")
+        ran = []
+        with self.assertRaises(Denied) as ctx:
+            self.gate.execute(lambda **kw: ran.append(kw), "refund_order", {"order_id": "123", "approval_id": req.id})
+        self.assertIn("reserved", str(ctx.exception))
+        self.assertEqual((ran, self.queue.get(req.id).status), ([], "approved"))
+
+    def test_audit_failure_after_execution_returns_result_and_does_not_rerun(self):
+        # PG-11: the tool ran; an audit write failure must not be reported as "not executed".
+        calls = []
+
+        def tool(**kw):
+            calls.append(kw)
+            return "refunded"
+
+        real_record = self.audit.record
+
+        def flaky(event, **fields):
+            if event == "executed":
+                raise OSError("disk full")
+            return real_record(event, **fields)
+
+        self.audit.record = flaky
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(self.gate.execute(tool, "read_order", {"order_id": "1"}), "refunded")
+        self.assertEqual(len(calls), 1)
+        self.assertIn("audit entry was not written", err.getvalue())
+
+    def test_bind_is_approved_audited_and_passed_but_not_evaluated(self):
+        policy = Policy.from_dict({"name": "p", "rules": [
+            {"action": "pay", "decision": "request_approval", "params": {"amount": {"type": "number"}}}]})
+        gate = Gate(policy, self.queue, self.audit)
+        with self.assertRaises(ApprovalRequired) as held:
+            gate.execute(lambda **kw: kw, "pay", {"amount": 10}, bind={"argv": ["pay", "10"]})
+        self.queue.approve(held.exception.request_id, "r")
+        with self.assertRaises(Denied):
+            gate.execute(lambda **kw: kw, "pay", {"amount": 10}, approval_id=held.exception.request_id,
+                         bind={"argv": ["pay", "99999"]})
+        got = gate.execute(lambda **kw: kw, "pay", {"amount": 10}, approval_id=held.exception.request_id,
+                           bind={"argv": ["pay", "10"]})
+        self.assertEqual(got, {"amount": 10, "argv": ["pay", "10"]})
 
 
-import json
 if __name__ == "__main__":
     unittest.main()

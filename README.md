@@ -209,28 +209,37 @@ PlumbGate can display configured provider **names, types, default models, and en
 
 Core works with **Python 3.8+ standard library only** (no `pip install` required from a source checkout; use `python -m plumbgate`).
 
-Enforcement:
+Enforcement. `--queue` and `--audit` default to `queue.json` and `audit.jsonl` in the data directory (`~/.plumbgate` or `$PLUMBGATE_HOME`), the same files the desktop app shows, so held calls appear in its Approval Queue page:
 
 ```sh
 # Run a command only if the policy permits it (exit: command's code, 3=held for approval, 4=denied, 2=bad input)
-plumbgate run --policy policies/support-refunds.json --queue queue.json --audit audit.jsonl read_order -- python -c "print('ok')"
+plumbgate run --policy policies/support-refunds.json read_order --param order_id=A-1001 -- python -c "print('ok')"
 
-# A held call prints its request id. Review it, then re-run the identical call with the id:
-plumbgate approvals --queue queue.json --audit audit.jsonl list
-plumbgate approvals --queue queue.json --audit audit.jsonl approve <id> --reviewer alice --note "verified"
-plumbgate approvals --queue queue.json --audit audit.jsonl reject  <id> --reviewer bob
-plumbgate approvals --queue queue.json --audit audit.jsonl cancel  <id> --reviewer alice   # also revokes an unused approval
-plumbgate run --policy ... --queue queue.json --audit audit.jsonl --approval-id <id> refund_order --param amount=40 -- ./refund.sh
+# A held call prints its request id. Review it, then re-run the identical call (same params, same command) with the id:
+plumbgate run --policy policies/support-refunds.json refund_order --param order_id=A-1001 --param-json amount=40 -- ./refund.sh A-1001 40
+plumbgate approvals list
+plumbgate approvals approve <id> --reviewer alice --note "verified"
+plumbgate approvals reject  <id> --reviewer bob
+plumbgate approvals cancel  <id> --reviewer alice   # also revokes an unused approval
+plumbgate run --policy policies/support-refunds.json --approval-id <id> refund_order --param order_id=A-1001 --param-json amount=40 -- ./refund.sh A-1001 40
 
 # Audit log: verify the hash chain (exit 1 on any problem), export (jsonl, json, csv, md)
-plumbgate audit verify --audit audit.jsonl
-plumbgate audit export --audit audit.jsonl --format md
+plumbgate audit verify
+plumbgate audit export --format md
 ```
+
+Pass `--queue FILE --audit FILE` to use other files (`approvals` writes review events to the default audit log only when neither option is given).
+
+What `run` gates: the policy evaluates the action name and the `--param` values you declare. The command line after `--` is bound into the request as the parameter `argv`: the reviewer sees it in the queue, the approval fingerprint covers it, the audit log records it, and `run` executes exactly that `argv`. An approval for `refund_order amount=40 -- ./refund.sh A-1001 40` therefore cannot run any other command; a different command is refused with `fingerprint mismatch`. The policy itself does not look at `argv`, so for `allow` rules the command is whatever the caller passes: `run` only enforces anything when the agent cannot run commands except through it (for example a tool definition whose command is fixed). `argv` is reserved, so `--param argv=...` is refused.
+
+Parameter types: `--param k=v` is always the string `"v"` (`account=007` stays `"007"`). Use `--param-json k=<json>` for numbers, booleans, null, lists or objects: `--param-json amount=40`, `--param-json notify=true`.
+
+Exit codes of `run` share one channel with the wrapped command: if the command itself exits 2, 3 or 4, a script cannot tell that apart from "bad input", "held" or "denied". Check stderr (`[ENFORCED] ...`) or the audit log when that matters.
 
 Simulation (nothing runs, nothing is queued or audited):
 
 ```sh
-plumbgate check --policy policies/support-refunds.json refund_order --param amount=40   # exit 0=allow, 3=request_approval, 4=deny
+plumbgate check --policy policies/support-refunds.json refund_order --param order_id=A-1001 --param-json amount=40   # exit 0=allow, 3=request_approval, 4=deny
 plumbgate test policies/support-refunds.tests.json                   # policy regression tests, exit 1 on any failure
 plumbgate simulate --policy policies/support-refunds.json demo/calls.jsonl --fail-on deny   # replay a tool-call log
 plumbgate diff old-policy.json new-policy.json --calls demo/calls.jsonl   # rule changes + calls whose decision changes
@@ -329,7 +338,7 @@ refund_order(order_id="A-1001", amount=40, approval_id=request_id)   # after app
 
 **Python: one dispatcher for any agent framework.** [`examples/agent_tool_loop.py`](https://github.com/plumbnote/plumbgate/blob/main/examples/agent_tool_loop.py) is a short runnable pattern: every tool call the model emits goes through `gate.execute(tool, name, arguments, approval_id=...)`, and holds and denials come back to the model as plain tool-result text.
 
-**Any language: wrap the command.** `plumbgate run ... <action> --param k=v -- <command>` runs the command only when the policy allows it (see CLI usage).
+**Any language: wrap the command.** `plumbgate run ... <action> --param k=v -- <command>` runs the command only when the policy allows it, and binds an approval to that exact command line (see [CLI usage](#cli-usage) for what is and is not gated).
 
 **MCP: put the proxy in front of a stdio MCP server.** In your MCP client configuration, replace the server command with the proxy followed by the original command:
 

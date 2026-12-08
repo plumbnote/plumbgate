@@ -7,7 +7,7 @@ import subprocess
 import sys
 from typing import Any
 
-from . import __version__
+from . import __version__, paths
 from .approvals import ApprovalError, ApprovalQueue
 from .audit import AuditLog
 from .batch import DECISIONS, export_batch_csv, load_tool_calls, simulate_batch
@@ -16,28 +16,30 @@ from .gate import ApprovalRequired, Denied, Gate
 from .policy import Policy, PolicyError, run_tests
 
 
-def _parse_params(param_list: list[str]) -> dict[str, Any]:
-    """Parse --param k=v arguments into a dict, inferring types."""
-    params = {}
-    for item in param_list:
+def _reject_constant(name: str) -> Any:
+    raise ValueError(f"{name} is not valid JSON data")
+
+
+def _parse_params(param_list: list[str], json_list: list[str] = ()) -> dict[str, Any]:
+    """Parse ``--param k=v`` (always a string) and ``--param-json k=<json>`` (typed) into a dict.
+
+    Values are never guessed: ``--param account=007`` is the string "007", so a string
+    ``match`` in a deny rule still matches it.
+    """
+    params: dict[str, Any] = {}
+    for item, typed in [(p, False) for p in param_list] + [(p, True) for p in json_list]:
         if "=" not in item:
             raise ValueError(f"invalid param format (expected k=v): {item}")
         k, v = item.split("=", 1)
-        # Try to infer type
-        if v.lower() == "true":
-            params[k] = True
-        elif v.lower() == "false":
-            params[k] = False
-        elif v.lower() == "null" or v == "":
-            params[k] = None
-        else:
+        if k in params:
+            raise ValueError(f"parameter '{k}' given more than once")
+        if typed:
             try:
-                if "." in v:
-                    params[k] = float(v)
-                else:
-                    params[k] = int(v)
-            except ValueError:
-                params[k] = v
+                params[k] = json.loads(v, parse_constant=_reject_constant)
+            except ValueError as e:
+                raise ValueError(f"--param-json {k}: {e}") from e
+        else:
+            params[k] = v
     return params
 
 
@@ -51,7 +53,7 @@ def _simulation_note() -> None:
 def cmd_check(args: argparse.Namespace) -> int:
     """Check an action against a policy."""
     policy = Policy.load(args.policy)
-    params = _parse_params(args.param)
+    params = _parse_params(args.param, args.param_json)
     decision = policy.evaluate(args.action, params)
     print(f"{args.action:<16} {decision.decision}  ({decision.reason})")
     _simulation_note()
@@ -97,7 +99,8 @@ def cmd_lint(args: argparse.Namespace) -> int:
 
 def cmd_approvals(args: argparse.Namespace) -> int:
     """Manage approval queue."""
-    queue = ApprovalQueue(args.queue)
+    queue = ApprovalQueue(args.queue or paths.queue_path())
+    audit_file = args.audit or (paths.audit_path() if args.queue is None else None)
 
     if args.approvals_cmd == "list":
         requests = queue.list(args.status)
@@ -113,7 +116,7 @@ def cmd_approvals(args: argparse.Namespace) -> int:
 
     review = getattr(queue, args.approvals_cmd)  # approve | reject | cancel
     try:
-        request = review(args.id, args.reviewer, args.note, audit=AuditLog(args.audit) if args.audit else None)
+        request = review(args.id, args.reviewer, args.note, audit=AuditLog(audit_file) if audit_file else None)
     except (ApprovalError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
@@ -128,13 +131,15 @@ def cmd_run(args: argparse.Namespace) -> int:
     audit = AuditLog(args.audit)
     gate = Gate(policy, queue, audit)
 
-    params = _parse_params(args.param)
+    params = _parse_params(args.param, args.param_json)
 
-    def tool_fn(**kwargs: Any) -> subprocess.CompletedProcess:
-        return subprocess.run(args.command, capture_output=False)  # pass through stdout/stderr
+    def tool_fn(argv: list[str], **_params: Any) -> subprocess.CompletedProcess:
+        return subprocess.run(argv, capture_output=False)  # runs exactly the argv the approval is bound to
 
     try:
-        result = gate.execute(tool_fn, args.action, params, approval_id=args.approval_id)
+        # The command line is bound into the request: an approval for one command never runs another.
+        result = gate.execute(tool_fn, args.action, params, approval_id=args.approval_id,
+                              bind={"argv": list(args.command)})
         return result.returncode
     except ApprovalRequired as e:
         print(e.request_id)
@@ -171,6 +176,7 @@ def cmd_mcp_proxy(args: argparse.Namespace) -> int:
     from .mcp_proxy import run_proxy
 
     gate = Gate(Policy.load(args.policy), ApprovalQueue(args.queue), AuditLog(args.audit))
+    print(f"plumbgate mcp-proxy: policy {args.policy}, queue {args.queue}, audit {args.audit}", file=sys.stderr)
     return run_proxy(gate, args.command)
 
 
@@ -212,6 +218,12 @@ def cmd_diff(args: argparse.Namespace) -> int:
     return 1 if result.changed else 0
 
 
+def _data_args(parser: argparse.ArgumentParser) -> None:
+    """--queue / --audit default to the files the desktop app watches ($PLUMBGATE_HOME or ~/.plumbgate)."""
+    parser.add_argument("--queue", default=str(paths.queue_path()), help="Queue file (default: %(default)s)")
+    parser.add_argument("--audit", default=str(paths.audit_path()), help="Audit log (default: %(default)s)")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="plumbgate",
@@ -227,7 +239,9 @@ def main(argv: list[str] | None = None) -> int:
     p_check = subparsers.add_parser("check", help="[simulation] Check action against policy")
     p_check.add_argument("--policy", required=True, help="Policy file path")
     p_check.add_argument("action", help="Action name")
-    p_check.add_argument("--param", action="append", default=[], help="Parameters as k=v (repeatable)")
+    p_check.add_argument("--param", action="append", default=[], help="String parameter k=v, never type-converted (repeatable)")
+    p_check.add_argument("--param-json", action="append", default=[], metavar="K=JSON",
+                       help="Typed parameter, value parsed as JSON: amount=40, ok=true, ids='[1,2]' (repeatable)")
     p_check.set_defaults(func=cmd_check)
 
     # test
@@ -246,14 +260,14 @@ def main(argv: list[str] | None = None) -> int:
     p_mcp = subparsers.add_parser(
         "mcp-proxy", help="[enforcement] Gate tools/call requests to a stdio MCP server (after --)")
     p_mcp.add_argument("--policy", required=True, help="Policy file path")
-    p_mcp.add_argument("--queue", required=True, help="Queue file path")
-    p_mcp.add_argument("--audit", required=True, help="Audit log file path")
+    _data_args(p_mcp)
     p_mcp.set_defaults(func=cmd_mcp_proxy)
 
     # approvals
     p_appr = subparsers.add_parser("approvals", help="Manage approval queue")
-    p_appr.add_argument("--queue", required=True, help="Queue file path")
-    p_appr.add_argument("--audit", help="Optional audit log to record events")
+    p_appr.add_argument("--queue", help=f"Queue file (default: {paths.queue_path()})")
+    p_appr.add_argument("--audit", help=f"Audit log that records reviews (default: {paths.audit_path()} "
+                                        "when --queue is not given either, else none)")
     appr_sub = p_appr.add_subparsers(dest="approvals_cmd", required=True)
 
     p_list = appr_sub.add_parser("list", help="List requests")
@@ -281,23 +295,24 @@ def main(argv: list[str] | None = None) -> int:
     # run
     p_run = subparsers.add_parser("run", help="[enforcement] Run command only if the policy permits it")
     p_run.add_argument("--policy", required=True, help="Policy file path")
-    p_run.add_argument("--queue", required=True, help="Queue file path")
-    p_run.add_argument("--audit", required=True, help="Audit log file path")
+    _data_args(p_run)
     p_run.add_argument("--approval-id", dest="approval_id", help="Existing approval ID to consume")
     p_run.add_argument("action", help="Action name")
-    p_run.add_argument("--param", action="append", default=[], help="Parameters as k=v (repeatable)")
+    p_run.add_argument("--param", action="append", default=[], help="String parameter k=v, never type-converted (repeatable)")
+    p_run.add_argument("--param-json", action="append", default=[], metavar="K=JSON",
+                       help="Typed parameter, value parsed as JSON: amount=40, ok=true, ids='[1,2]' (repeatable)")
     p_run.set_defaults(func=cmd_run)
 
     # audit export
     p_audit = subparsers.add_parser("audit", help="Audit log operations")
     audit_sub = p_audit.add_subparsers(dest="audit_cmd", required=True)
     p_export = audit_sub.add_parser("export", help="Export audit log")
-    p_export.add_argument("--audit", required=True, help="Audit log file path")
+    p_export.add_argument("--audit", default=str(paths.audit_path()), help="Audit log (default: %(default)s)")
     p_export.add_argument("--format", choices=["jsonl", "json", "csv", "md"], default="jsonl")
     p_export.add_argument("--out", help="Output file (default: stdout)")
     p_export.set_defaults(func=cmd_audit)
     p_verify = audit_sub.add_parser("verify", help="Verify the audit log hash chain (tamper evidence)")
-    p_verify.add_argument("--audit", required=True, help="Audit log file path")
+    p_verify.add_argument("--audit", default=str(paths.audit_path()), help="Audit log (default: %(default)s)")
     p_verify.add_argument("--allow-legacy", action="store_true",
                           help="Accept unhashed entries at the start of a log begun by a pre-1.2 version")
     p_verify.set_defaults(func=cmd_audit_verify)
@@ -322,7 +337,7 @@ def main(argv: list[str] | None = None) -> int:
     # `run` takes the external command after a literal `--`; split it off before argparse
     # so that --param options placed before `--` are never swallowed into the command.
     command: list[str] = []
-    if argv and argv[0] in ("run", "mcp-proxy"):
+    if argv and argv[0] in ("run", "mcp-proxy") and not {"-h", "--help"} & set(argv[:argv.index("--")] if "--" in argv else argv):
         if "--" not in argv:
             parser.error(f"{argv[0]}: missing '-- COMMAND ...' (put the command after a literal --)")
         sep = argv.index("--")
