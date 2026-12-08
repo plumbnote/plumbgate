@@ -17,6 +17,7 @@ POLICY = {
     "default": "deny",
     "rules": [
         {"action": "read_order", "decision": "allow"},
+        {"action": "transfer", "decision": "allow", "params": {"to": {"type": "string"}}},
         {"action": "refund_order", "decision": "request_approval",
          "params": {"order_id": {"type": "string"}, "amount": {"type": "number", "max": 500}}},
     ],
@@ -101,6 +102,65 @@ class TestMcpProxy(unittest.TestCase):
         for id_ in (5, 6, 7):
             self.assertTrue(replies[id_]["result"]["isError"])
         self.assertEqual(self.server_calls(), [])
+
+    def test_approval_id_argument_is_never_forwarded_unevaluated(self):
+        replies = self.proxy([
+            call(1, "transfer", {"to": "acct-1", "approval_id": "x; DROP TABLE"}),
+            call(2, "transfer", {"to": "acct-1", "extra": "x"}),
+            call(3, "transfer", {"to": "acct-1"}),
+        ])
+        self.assertTrue(replies[1]["result"]["isError"])
+        self.assertIn("approval_id", replies[1]["result"]["content"][0]["text"])
+        self.assertTrue(replies[2]["result"]["isError"])
+        self.assertEqual(self.server_calls(), [{"arguments": {"to": "acct-1"}, "name": "transfer"}])
+        blocked = AuditLog(self.work / "audit.jsonl").query(events="blocked", newest_first=False)
+        self.assertIn("approval_id", blocked[0]["reason"])
+
+    def test_forwarded_arguments_are_exactly_the_evaluated_params(self):
+        from plumbgate import Gate, Policy
+        from plumbgate.mcp_proxy import handle_line
+
+        gate = Gate(Policy.from_dict(POLICY), ApprovalQueue(self.work / "queue.json"), AuditLog(self.work / "audit.jsonl"))
+        seen = {}
+        real_execute = gate.execute
+
+        def spy(tool, action, params, approval_id=None):
+            def recording_tool(**evaluated):
+                seen["evaluated"] = evaluated
+                return tool(**evaluated)
+            return real_execute(recording_tool, action, params, approval_id=approval_id)
+
+        gate.execute = spy
+        sent = []
+        self.assertIsNone(handle_line(gate, json.dumps(call(1, "read_order", {"order_id": "A-1"})).encode(), sent.append))
+        self.assertEqual(json.loads(sent[0])["params"]["arguments"], seen["evaluated"])
+
+    def test_queue_or_audit_failure_gets_a_tool_error_and_the_proxy_keeps_running(self):
+        (self.work / "queue.json").write_text('{"requests": [', encoding="utf-8")  # corrupt
+        replies = self.proxy([
+            call(1, "refund_order", {"order_id": "A-1001", "amount": 40}),
+            call(2, "read_order", {"order_id": "A-1001"}),
+        ])
+        text = replies[1]["result"]["content"][0]["text"]
+        self.assertTrue(replies[1]["result"]["isError"])
+        self.assertTrue(text.startswith("PlumbGate: ") and text.endswith("Not executed."), text)
+        self.assertIn("corrupt", text)
+        self.assertEqual(replies[2]["result"]["content"][0]["text"], "server ran read_order")
+
+    def test_unwritable_audit_log_gets_a_tool_error_per_call(self):
+        from plumbgate import Gate, Policy
+        from plumbgate.mcp_proxy import handle_line
+
+        blocked = self.work / "audit-dir"
+        blocked.mkdir()
+        gate = Gate(Policy.from_dict(POLICY), ApprovalQueue(self.work / "queue.json"), AuditLog(blocked))
+        sent = []
+        for id_ in (1, 2):
+            reply = handle_line(gate, json.dumps(call(id_, "read_order", {"order_id": "A-1"})).encode(), sent.append)
+            self.assertEqual(reply["id"], id_)
+            self.assertTrue(reply["result"]["isError"])
+            self.assertTrue(reply["result"]["content"][0]["text"].endswith("Not executed."))
+        self.assertEqual(sent, [])
 
 
 if __name__ == "__main__":

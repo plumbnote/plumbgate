@@ -8,6 +8,11 @@ Sits between an MCP client and a stdio MCP server (newline-delimited JSON-RPC). 
 - request_approval: held. The client gets an ``isError`` result with the request id. Once a
   human approves it, sending the *identical* call again consumes the approval and forwards it.
 
+The server receives exactly the arguments the policy evaluated. ``approval_id`` is reserved
+by the Gate, so a call whose arguments contain it is refused (approvals are matched by
+fingerprint and never travel in tool arguments). If the queue or audit log cannot be used,
+the client gets an ``isError`` result and the proxy keeps running.
+
 Fail closed: lines that are not a single well-formed JSON-RPC object (bad JSON, duplicate
 keys, batches) are answered with an error and never forwarded, and the server receives the
 re-serialized message that was evaluated, never the raw bytes.
@@ -51,8 +56,14 @@ def handle_line(gate: Gate, line: bytes, forward: Callable[[bytes], None]) -> di
         return {"jsonrpc": "2.0", "id": None,
                 "error": {"code": -32600, "message": f"PlumbGate: message rejected, not forwarded ({e})"}}
 
-    def send(**_: Any) -> None:
+    forwarded = False
+
+    def send(**evaluated: Any) -> None:
+        nonlocal forwarded
+        if msg.get("method") == "tools/call":
+            msg["params"]["arguments"] = evaluated  # the server gets exactly what the policy evaluated
         forward(json.dumps(msg, separators=(",", ":")).encode("utf-8") + b"\n")
+        forwarded = True
 
     if msg.get("method") != "tools/call":
         send()
@@ -60,6 +71,15 @@ def handle_line(gate: Gate, line: bytes, forward: Callable[[bytes], None]) -> di
 
     call = msg.get("params") if isinstance(msg.get("params"), dict) else {}
     name, arguments = call.get("name"), call.get("arguments", {})
+    if isinstance(arguments, dict) and "approval_id" in arguments:
+        # The Gate reads `approval_id` as its own approval reference and would not show it to the
+        # policy. The proxy matches approvals by fingerprint, so the name never needs to travel.
+        reason = "tool arguments must not contain 'approval_id' (reserved by PlumbGate)"
+        try:
+            gate.audit.record("blocked", action=str(name), decision="deny", policy=gate.policy.name, reason=reason)
+        except OSError:
+            pass  # still refused below
+        return _tool_error(msg, f"PlumbGate: {reason}. Not executed.")
     approval_id = None
     try:
         wanted = fingerprint(name, arguments)
@@ -70,11 +90,15 @@ def handle_line(gate: Gate, line: bytes, forward: Callable[[bytes], None]) -> di
             if request.fingerprint == wanted and request.status == "pending":
                 return _tool_error(msg, f"PlumbGate: still waiting for human approval (request {request.id}). Not executed.")
     except ApprovalError:
-        pass  # malformed arguments: the gate denies them below
+        pass  # malformed arguments or unreadable queue: the gate decides below
 
     try:
         gate.execute(send, name, arguments, approval_id=approval_id)
         return None
+    except (ApprovalError, OSError) as e:  # queue busy/corrupt, audit log unwritable, server pipe gone
+        if forwarded:
+            return None  # already sent; the server's own reply is the answer
+        return _tool_error(msg, f"PlumbGate: cannot enforce policy ({e}). Not executed.")
     except ApprovalRequired as e:
         return _tool_error(msg, f"PlumbGate: held for human approval (request {e.request_id}). Not executed. "
                                 "After it is approved, send the identical call again.")
