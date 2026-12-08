@@ -144,7 +144,7 @@ class TestCliAdditions(unittest.TestCase):
         code, out, _ = run_cli(["approvals", "--queue", self.queue, "list", "--status", "expired"])
         self.assertIn(request.id, out)
         code, _, err = run_cli(["approvals", "--queue", self.queue, "approve", request.id, "--reviewer", "alice"])
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 2)
         self.assertIn("status=expired", err)
 
 

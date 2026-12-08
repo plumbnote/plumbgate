@@ -73,7 +73,7 @@ def cmd_test(args: argparse.Namespace) -> int:
         results = run_tests(args.testfile)
     except PolicyError as e:
         print(f"Test file error: {e}", file=sys.stderr)
-        return 1
+        return 2
 
     all_passed = True
     for r in results:
@@ -121,7 +121,7 @@ def cmd_approvals(args: argparse.Namespace) -> int:
         request = review(args.id, args.reviewer, args.note, audit=AuditLog(audit_file) if audit_file else None)
     except (ApprovalError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
-        return 1
+        return 2
     print(f"{request.status} {args.id}")
     return 0
 
@@ -156,7 +156,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         return 4
     except Exception as e:
         print(f"error: {e}", file=sys.stderr)
-        return 1
+        return 2
 
 
 def cmd_audit_verify(args: argparse.Namespace) -> int:
@@ -236,6 +236,10 @@ def main(argv: list[str] | None = None) -> int:
         description="PlumbGate: deterministic policy and human approval for agent tool calls.",
         epilog="ENFORCEMENT (runs or blocks something real): run, mcp-proxy, approvals. "
                "SIMULATION (evaluates only, no side effects): check, test, simulate, diff, lint. "
+               "EXIT CODES (shared by all Plumb apps): 0 success; 1 the check ran and found something "
+               "(lint warnings, failed tests, broken audit chain, a diff); 2 could not do it (bad input or "
+               "policy, test-file error, approval error, run failed); 3 held for approval; 4 denied; "
+               "130 interrupted. `run` returns the wrapped command's own code when it ran. "
                "Try it: plumbgate demo",
     )
     parser.add_argument("--version", action="version", version=f"plumbgate {__version__}")

@@ -159,7 +159,7 @@ class TestCLI(unittest.TestCase):
             "approvals", "--queue", str(self.queue_path),
             "approve", req.id, "--reviewer", ""
         ])
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 2)
         self.assertIn("reviewer is required", err)
 
     def test_approvals_cannot_approve_twice(self):
@@ -172,7 +172,7 @@ class TestCLI(unittest.TestCase):
             "approvals", "--queue", str(self.queue_path),
             "approve", req.id, "--reviewer", "reviewer2"
         ])
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 2)
         self.assertIn("not pending", err)
 
     def test_run_allow(self):

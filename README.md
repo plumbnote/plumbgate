@@ -214,7 +214,7 @@ Core works with **Python 3.9+ standard library only** (no `pip install` required
 Enforcement. `--queue` and `--audit` default to `queue.json` and `audit.jsonl` in the data directory (`~/.plumbgate` or `$PLUMBGATE_HOME`), the same files the desktop app shows, so held calls appear in its Approval Queue page:
 
 ```sh
-# Run a command only if the policy permits it (exit: command's code, 3=held for approval, 4=denied, 2=bad input)
+# Run a command only if the policy permits it (exit: command's code, 3=held for approval, 4=denied, 2=could not do it)
 plumbgate run --policy policies/support-refunds.json read_order --param order_id=A-1001 -- python -c "print('ok')"
 
 # A held call prints its request id. Review it, then re-run the identical call (same params, same command) with the id:
@@ -236,13 +236,24 @@ What `run` gates: the policy evaluates the action name and the `--param` values 
 
 Parameter types: `--param k=v` is always the string `"v"` (`account=007` stays `"007"`). Use `--param-json k=<json>` for numbers, booleans, null, lists or objects: `--param-json amount=40`, `--param-json notify=true`.
 
+Exit codes, the same in every Plumb app:
+
+| Code | Meaning |
+|---|---|
+| 0 | Success. |
+| 1 | The check ran and found something (a broken handoff, a rejected or unconfirmed repair, a failed gate). |
+| 2 | Could not do it: wrong command line, or bad, missing, empty or corrupt input, an unknown app, or the operation or fetch failed. |
+| 3 | PlumbGate only: the call is held for approval. |
+| 4 | PlumbGate only: the call is denied. |
+| 130 | Interrupted (Ctrl+C). |
+
 Exit codes of `run` share one channel with the wrapped command: if the command itself exits 2, 3 or 4, a script cannot tell that apart from "bad input", "held" or "denied". Check stderr (`[ENFORCED] ...`) or the audit log when that matters.
 
 Simulation (nothing runs, nothing is queued or audited):
 
 ```sh
 plumbgate check --policy policies/support-refunds.json refund_order --param order_id=A-1001 --param-json amount=40   # exit 0=allow, 3=request_approval, 4=deny
-plumbgate test policies/support-refunds.tests.json                   # policy regression tests, exit 1 on any failure
+plumbgate test policies/support-refunds.tests.json                   # policy regression tests, exit 1 on any failure, 2 if the test file is bad
 plumbgate simulate --policy policies/support-refunds.json demo/calls.jsonl --fail-on deny   # replay a tool-call log
 plumbgate diff old-policy.json new-policy.json --calls demo/calls.jsonl   # rule changes + calls whose decision changes
 plumbgate lint policies/support-refunds.json                          # rules that can never fire (conflicts)

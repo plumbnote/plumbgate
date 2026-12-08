@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Prepared on branch `improve/mvp-maturation`; not tagged or published.
 
+### Upgrade notes (breaking)
+
+- Exit codes follow the table shared by all Plumb apps (README, "Exit codes"). `test` with an unreadable or invalid test file, `approvals approve|reject|cancel` that fails (unknown id, already decided, expired, bad reviewer) and `run` when the gate itself fails (not the wrapped command) now exit `2` (were `1`). `1` still means a check found something: a failing test, a lint warning, a broken audit chain, a `simulate --fail-on` hit or a `diff` that changed. `3` (held) and `4` (denied) are unchanged.
+
 ### Strict review fixes (round 2)
 
 Breaking changes are marked **(breaking)**.
