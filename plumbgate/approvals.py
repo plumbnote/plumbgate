@@ -5,6 +5,7 @@ import json
 import os
 import time
 import uuid
+import warnings
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, fields
 from datetime import datetime, timedelta, timezone
@@ -47,6 +48,22 @@ class Request:
     def from_dict(cls, data: dict[str, Any]) -> Request:
         known = {f.name for f in fields(cls)}
         return cls(**{k: v for k, v in data.items() if k in known})
+
+
+def _entry_problem(req: Any) -> str | None:
+    """Why a queue entry cannot be used as a Request (None when it can)."""
+    if not isinstance(req, dict):
+        return "not an object"
+    for name in ("id", "action", "fingerprint", "status"):
+        if not isinstance(req.get(name), str):
+            return f"'{name}' missing or not a string"
+    if not isinstance(req.get("params"), dict):
+        return "'params' missing or not an object"
+    try:
+        Request.from_dict(req)
+    except TypeError as e:
+        return str(e)
+    return None
 
 
 def _canonical_fingerprint(action: str, params: dict[str, Any]) -> str:
@@ -111,11 +128,18 @@ class ApprovalQueue:
             if strict:
                 raise ApprovalError(f"queue file {self.path} is corrupt; refusing to overwrite it ({e})") from e
             return {"requests": []}
-        now = datetime.now(timezone.utc)
+        good, bad = [], []
         for req in data["requests"]:
-            if req.get("status") in OPEN_STATUSES and self._expiry(req) <= now:
+            problem = _entry_problem(req)
+            if problem:
+                warnings.warn(f"{self.path}: skipping malformed queue entry ({problem})", stacklevel=3)
+            (bad if problem else good).append(req)
+        now = datetime.now(timezone.utc)
+        for req in good:
+            if req["status"] in OPEN_STATUSES and self._expiry(req) <= now:
                 req["status"] = "expired"
-        return data
+        # Malformed entries are never used, but are written back untouched so a write loses nothing.
+        return {"requests": good, "malformed": bad}
 
     def _expiry(self, req: dict[str, Any]) -> datetime:
         """Expiry time of a request; unparseable timestamps count as already expired."""
@@ -130,6 +154,7 @@ class ApprovalQueue:
     def _write(self, data: dict[str, list[dict[str, Any]]]) -> None:
         # Atomic write via temp file + os.replace
         temp_path = self.path.with_suffix(self.path.suffix + ".tmp")
+        data = {"requests": data["requests"] + data.get("malformed", [])}
         with temp_path.open("w", encoding="utf-8") as f:
             json.dump(data, f, separators=(",", ":"))
             f.flush()
@@ -256,10 +281,11 @@ class ApprovalQueue:
                 return Request.from_dict(req_dict)
         raise ApprovalError(f"request {request_id} not found")
 
-    def list(self, status: str | None = None) -> list[Request]:
-        """List requests, optionally filtered by status."""
+    def list(self, status: str | None = None, strict: bool = False) -> list[Request]:
+        """List requests, optionally filtered by status. ``strict`` raises on an unreadable
+        queue file instead of reporting it as empty."""
         with self._lock():
-            data = self._read()
+            data = self._read(strict=strict)
         result = [Request.from_dict(r) for r in data["requests"]]
         if status:
             result = [r for r in result if r.status == status]

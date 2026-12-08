@@ -89,6 +89,45 @@ class TestMcpProxy(unittest.TestCase):
         self.assertEqual(queue.get(pending.id).status, "consumed")
         self.assertTrue(AuditLog(self.work / "audit.jsonl").verify().ok)
 
+    def test_methods_other_than_tools_call_are_default_deny(self):
+        # PG-03: resources/read, prompts/get, completion/complete ... are gated by method name.
+        policy = dict(POLICY, rules=POLICY["rules"] + [
+            {"action": "prompts/get", "decision": "allow", "match": {"name": "greeting"}}])
+        (self.work / "policy.json").write_text(json.dumps(policy), encoding="utf-8")
+        replies = self.proxy([
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "id": 2, "method": "ping"},
+            {"jsonrpc": "2.0", "id": 3, "method": "resources/list"},
+            {"jsonrpc": "2.0", "id": 4, "method": "resources/read", "params": {"uri": "file:///etc/passwd"}},
+            {"jsonrpc": "2.0", "id": 5, "method": "prompts/get", "params": {"name": "secret"}},
+            {"jsonrpc": "2.0", "id": 6, "method": "prompts/get", "params": {"name": "greeting"}},
+            {"jsonrpc": "2.0", "id": 7, "method": "completion/complete", "params": {"ref": {}}},
+            {"jsonrpc": "2.0", "id": 8, "method": "some/new-method"},
+            {"jsonrpc": "2.0", "id": 99, "result": {"roots": []}},  # reply to a server request
+        ])
+        for id_ in (1, 2, 3, 6):
+            self.assertEqual(replies[id_]["result"], {}, id_)
+        for id_ in (4, 5, 7, 8):
+            self.assertIn("default deny", replies[id_]["error"]["message"], id_)
+        log = Path(str(self.server_log) + ".methods")
+        seen = [json.loads(line)["method"] for line in log.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(seen, ["initialize", "notifications/initialized", "ping", "resources/list", "prompts/get", None])
+        self.assertEqual(self.server_calls(), [])
+
+    def test_malformed_queue_entry_does_not_crash_the_proxy(self):
+        # PG-04: a schema-invalid entry used to kill the proxy with a TypeError.
+        (self.work / "queue.json").write_text('{"requests":[{"id":"x"}, 7]}', encoding="utf-8")
+        replies = self.proxy([
+            call(1, "read_order", {"order_id": "A-1001"}),
+            call(2, "refund_order", {"order_id": "A-1001", "amount": 40}),
+        ])
+        self.assertEqual(replies[1]["result"]["content"][0]["text"], "server ran read_order")
+        self.assertIn("held for human approval", replies[2]["result"]["content"][0]["text"])
+        data = json.loads((self.work / "queue.json").read_text(encoding="utf-8"))
+        self.assertIn({"id": "x"}, data["requests"])  # kept untouched, never dropped
+        self.assertIn(7, data["requests"])
+
     def test_ambiguous_or_malformed_messages_are_never_forwarded(self):
         replies = self.proxy([
             '{"jsonrpc":"2.0","id":1,"method":"ping","method":"tools/call","params":{"name":"delete_order"}}',
@@ -161,6 +200,18 @@ class TestMcpProxy(unittest.TestCase):
             self.assertTrue(reply["result"]["isError"])
             self.assertTrue(reply["result"]["content"][0]["text"].endswith("Not executed."))
         self.assertEqual(sent, [])
+
+    def test_server_that_ignores_eof_does_not_hang_the_proxy(self):
+        # PG-29
+        import io
+        import time
+        from plumbgate import Gate, Policy
+        from plumbgate.mcp_proxy import run_proxy
+
+        gate = Gate(Policy.from_dict(POLICY), ApprovalQueue(self.work / "queue.json"), AuditLog(self.work / "audit.jsonl"))
+        started = time.monotonic()
+        run_proxy(gate, [sys.executable, "-c", "import time; time.sleep(120)"], io.BytesIO(b""), io.BytesIO())
+        self.assertLess(time.monotonic() - started, 30)
 
 
 if __name__ == "__main__":

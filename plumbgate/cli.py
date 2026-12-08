@@ -103,7 +103,7 @@ def cmd_approvals(args: argparse.Namespace) -> int:
     audit_file = args.audit or (paths.audit_path() if args.queue is None else None)
 
     if args.approvals_cmd == "list":
-        requests = queue.list(args.status)
+        requests = queue.list(args.status, strict=True)  # a corrupt file is an error, not "no requests"
         if not requests:
             print("no requests")
             return 0

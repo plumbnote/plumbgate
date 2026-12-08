@@ -172,6 +172,32 @@ class TestApprovalQueue(unittest.TestCase):
         self.assertEqual(d["action"], "refund_order")
         self.assertEqual(d["params"], {"order_id": "123"})
 
+    def test_malformed_entries_are_skipped_with_a_warning_and_kept_on_write(self):
+        # PG-04
+        good = self.queue.submit("refund_order", {"order_id": "1"}, "p")
+        data = json.loads(self.queue_path.read_text(encoding="utf-8"))
+        data["requests"] += [{"id": "x"}, "junk", {**data["requests"][0], "params": "nope"}]
+        self.queue_path.write_text(json.dumps(data), encoding="utf-8")
+        with self.assertWarns(UserWarning):
+            self.assertEqual([r.id for r in self.queue.list()], [good.id])
+        with self.assertWarns(UserWarning):
+            self.queue.approve(good.id, "alice")
+        kept = json.loads(self.queue_path.read_text(encoding="utf-8"))["requests"]
+        self.assertEqual(len(kept), 4)
+        self.assertIn("junk", kept)
+
+    def test_cli_list_reports_a_corrupt_queue_instead_of_no_requests(self):
+        # PG-15
+        import contextlib
+        import io
+        from plumbgate.cli import main
+        self.queue_path.write_text('{"requests": [ {broken', encoding="utf-8")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            code = main(["approvals", "--queue", str(self.queue_path), "list"])
+        self.assertEqual(code, 2)
+        self.assertIn("corrupt", err.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

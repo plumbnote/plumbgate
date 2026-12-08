@@ -1,7 +1,14 @@
 """Stdio MCP gateway: `plumbgate mcp-proxy --policy P --queue Q --audit A -- <mcp server command>`.
 
-Sits between an MCP client and a stdio MCP server (newline-delimited JSON-RPC). Every
-``tools/call`` request goes through the Gate first; everything else passes through.
+Sits between an MCP client and a stdio MCP server (newline-delimited JSON-RPC). Default deny:
+
+- ``tools/call``: gated with the tool name as the action and ``arguments`` as the params.
+- Passed through ungated: the methods in ``PASSTHROUGH`` (handshake, ping, list methods),
+  notifications (``notifications/*``) and responses to requests the server sent.
+- Every other request (``resources/read``, ``prompts/get``, ``completion/complete``, ...) is
+  gated with the method name as the action and its ``params`` as the params. A policy that
+  has no rule for it denies it, so data a server exposes as resources or prompts is not
+  readable until the policy allows it.
 
 - allow: forwarded to the server.
 - deny: answered with an ``isError`` tool result; the server never sees the call.
@@ -32,6 +39,11 @@ from .approvals import ApprovalError, fingerprint
 from .gate import ApprovalRequired, Denied, Gate
 
 
+PASSTHROUGH = frozenset({
+    "initialize", "ping", "tools/list", "resources/list", "resources/templates/list", "prompts/list",
+})
+
+
 def _no_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     keys = [k for k, _ in pairs]
     if len(keys) != len(set(keys)):
@@ -42,7 +54,13 @@ def _no_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 def _tool_error(msg: dict[str, Any], text: str) -> dict[str, Any] | None:
     if "id" not in msg:
         return None  # a notification gets no reply; it is simply not forwarded
+    if msg.get("method") != "tools/call":  # other gated methods have no tool-result shape
+        return {"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32001, "message": text}}
     return {"jsonrpc": "2.0", "id": msg["id"], "result": {"content": [{"type": "text", "text": text}], "isError": True}}
+
+
+def _forward_raw(msg: dict[str, Any], forward: Callable[[bytes], None]) -> None:
+    forward(json.dumps(msg, separators=(",", ":")).encode("utf-8") + b"\n")
 
 
 def handle_line(gate: Gate, line: bytes, forward: Callable[[bytes], None]) -> dict[str, Any] | None:
@@ -57,24 +75,37 @@ def handle_line(gate: Gate, line: bytes, forward: Callable[[bytes], None]) -> di
                 "error": {"code": -32600, "message": f"PlumbGate: message rejected, not forwarded ({e})"}}
 
     forwarded = False
+    method = msg.get("method")
+    tool_call = method == "tools/call"
 
     def send(**evaluated: Any) -> None:
         nonlocal forwarded
-        if msg.get("method") == "tools/call":
+        if tool_call:
             msg["params"]["arguments"] = evaluated  # the server gets exactly what the policy evaluated
-        forward(json.dumps(msg, separators=(",", ":")).encode("utf-8") + b"\n")
+        elif evaluated or "params" in msg:
+            msg["params"] = evaluated
+        _forward_raw(msg, forward)
         forwarded = True
 
-    if msg.get("method") != "tools/call":
-        send()
+    if method is None and "id" in msg and ("result" in msg or "error" in msg):
+        _forward_raw(msg, forward)  # a response to a request the server sent (sampling, roots, elicitation)
+        return None
+    if not isinstance(method, str):
+        return {"jsonrpc": "2.0", "id": msg.get("id"),
+                "error": {"code": -32600, "message": "PlumbGate: message rejected, not forwarded (no method)"}}
+    if method in PASSTHROUGH or method.startswith("notifications/"):
+        _forward_raw(msg, forward)
         return None
 
-    call = msg.get("params") if isinstance(msg.get("params"), dict) else {}
-    name, arguments = call.get("name"), call.get("arguments", {})
+    if tool_call:
+        call = msg.get("params") if isinstance(msg.get("params"), dict) else {}
+        name, arguments = call.get("name"), call.get("arguments", {})
+    else:
+        name, arguments = method, msg.get("params", {})
     if isinstance(arguments, dict) and "approval_id" in arguments:
         # The Gate reads `approval_id` as its own approval reference and would not show it to the
         # policy. The proxy matches approvals by fingerprint, so the name never needs to travel.
-        reason = "tool arguments must not contain 'approval_id' (reserved by PlumbGate)"
+        reason = "arguments must not contain 'approval_id' (reserved by PlumbGate)"
         try:
             gate.audit.record("blocked", action=str(name), decision="deny", policy=gate.policy.name, reason=reason)
         except OSError:
@@ -147,6 +178,14 @@ def run_proxy(
             child.stdin.close()
         except OSError:
             pass
-    code = child.wait()
+    try:
+        code = child.wait(timeout=5)
+    except subprocess.TimeoutExpired:  # a server that ignores EOF must not hang the client's shutdown
+        child.terminate()
+        try:
+            code = child.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            code = child.wait()
     reader.join(timeout=5)
     return code

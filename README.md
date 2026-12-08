@@ -347,16 +347,42 @@ refund_order(order_id="A-1001", amount=40, approval_id=request_id)   # after app
   "mcpServers": {
     "orders": {
       "command": "plumbgate",
-      "args": ["mcp-proxy", "--policy", "/path/policy.json", "--queue", "/path/queue.json", "--audit", "/path/audit.jsonl",
-               "--", "python", "/path/orders_mcp_server.py"]
+      "args": ["mcp-proxy", "--policy", "/path/policy.json", "--", "python", "/path/orders_mcp_server.py"]
     }
   }
 }
 ```
 
-Each `tools/call` is evaluated with the tool name as the action and `arguments` as the parameters. Allowed calls are forwarded; denied calls get an `isError` tool result and never reach the server; held calls get an `isError` result with the request id, and sending the identical call again after approval forwards it once. The server receives exactly the arguments the policy evaluated. The argument name `approval_id` is reserved by PlumbGate: a call that contains it is refused, so a server tool with a parameter of that name cannot be used through the proxy (approvals are matched by fingerprint and never travel in tool arguments). If the queue or audit log is unavailable the client gets an `isError` result and the proxy keeps running. Other MCP messages pass through. Messages that are not a single well-formed JSON-RPC object (bad JSON, duplicate keys, batches) are rejected, not forwarded.
+Each `tools/call` is evaluated with the tool name as the action and `arguments` as the parameters. Allowed calls are forwarded; denied calls get an `isError` tool result and never reach the server; held calls get an `isError` result with the request id, and sending the identical call again after approval forwards it once. The server receives exactly the arguments the policy evaluated. The argument name `approval_id` is reserved by PlumbGate: a call that contains it is refused, so a server tool with a parameter of that name cannot be used through the proxy (approvals are matched by fingerprint and never travel in tool arguments). If the queue or audit log is unavailable the client gets an `isError` result and the proxy keeps running.
+
+Default deny applies to every request method, not only `tools/call`. Passed through ungated: `initialize`, `ping`, `tools/list`, `resources/list`, `resources/templates/list`, `prompts/list`, notifications (`notifications/*`), and responses to requests the server sent. Every other request (`resources/read`, `prompts/get`, `completion/complete`, `resources/subscribe`, `logging/setLevel`, anything newer) is evaluated with the **method name** as the action and its `params` as the parameters, so it is denied (JSON-RPC error) unless the policy has a rule for it, for example `{"action": "resources/read", "decision": "allow", "match": {"uri": "file:///srv/public/readme.md"}}`. `tools/list` is not filtered: the agent still sees tools the policy will refuse.
+
+Messages that are not a single well-formed JSON-RPC object (bad JSON, duplicate keys, batches) are rejected, not forwarded.
 
 Status of the MCP proxy: tested end to end as a real subprocess in front of a real child process speaking newline-delimited JSON-RPC (`tests/test_mcp_proxy.py`). It has **not** yet been verified against third-party MCP clients or servers, supports stdio transport only, and audits "forwarded to the server", not the server's own result.
+
+**PlumbBridge: put PlumbGate in front of an OpenAPI-backed MCP server.** [PlumbBridge](https://github.com/plumbnote/plumbbridge) serves selected OpenAPI operations as MCP tools and has no per-call approval of its own. Wrap its `serve` command with the proxy:
+
+```json
+{
+  "mcpServers": {
+    "warehouse": {
+      "command": "plumbgate",
+      "args": ["mcp-proxy", "--policy", "/path/warehouse-policy.json", "--",
+               "plumbbridge", "serve", "/path/to/openapi.json", "--base-url", "https://warehouse.example.com",
+               "--tool", "lookup_stock", "--tool", "reserve_stock"]
+    }
+  }
+}
+```
+
+```json
+{"name": "warehouse", "default": "deny", "rules": [
+  {"action": "lookup_stock", "decision": "allow"},
+  {"action": "reserve_stock", "decision": "request_approval", "reason": "reservations need review"}]}
+```
+
+Checked end to end with a scripted stdio client, `plumbbridge serve demo/fixture.json` and a local test API on 127.0.0.1: `tools/list` returned both tools, `lookup_stock` was forwarded and returned the API's answer, `reserve_stock` was held for approval, an unknown tool was denied, and every decision was written to the audit log. Not yet checked with a desktop MCP client. Held requests appear in the desktop app's Approval Queue because the queue path is the default one.
 
 **PlumbCheck.** There is no code-level integration. The two are complementary: [PlumbCheck](https://github.com/plumbnote/plumbcheck) tests in CI that an agent *asks* for the right tool calls; PlumbGate decides at runtime whether a call *runs*.
 
