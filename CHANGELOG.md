@@ -5,11 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
 ## [1.2.0] - unreleased
 
 Prepared on branch `improve/mvp-maturation`; not tagged or published.
+
+### Strict review fixes (round 2)
+
+Breaking changes are marked **(breaking)**.
+
+- **`plumbgate run` binds the approval to the command line (breaking).** The argv after `--` is part of the request as the parameter `argv`: the reviewer sees it, the fingerprint and the audit log cover it, and `run` executes exactly that argv. Before, an approval for one command released any other command. `--param argv=...` is refused.
+- **`--param k=v` is always a string (breaking).** Types were guessed (`007` became `7`), which could make a string `match` in a deny rule stop matching. Use `--param-json k=<json>` for numbers, booleans, null, lists and objects.
+- **`mcp-proxy` is default-deny for every request method (breaking).** Only `initialize`, `ping`, the list methods, notifications and responses pass through. `resources/read`, `prompts/get`, `completion/complete` and other requests are evaluated with the method name as the action.
+- **`Gate.execute` no longer takes `approval_id` from the params (breaking for callers that relied on it).** Params containing it are denied; pass `approval_id=` explicitly. `wrap` / `guard` wrappers still accept it as a keyword.
+- **Default paths (breaking for `approvals` without `--queue`).** `run`, `mcp-proxy`, `approvals` and `audit export/verify` default `--queue` / `--audit` to the data directory the desktop app watches (`$PLUMBGATE_HOME` or `~/.plumbgate`). The proxy prints its effective paths on stderr. `run --help` and `mcp-proxy --help` work.
+- **Python 3.9+ (breaking).** 3.8 is dropped (EOL, and the build backend no longer supports it).
+- Malformed queue entries are skipped with a warning and kept untouched on write, instead of crashing the proxy, the GUI or `approvals list`. `approvals list` reports a corrupt queue file instead of "no requests".
+- CSV exports neutralise cells that would run as spreadsheet formulas.
+- The Approval Queue shows request data as plain text, never as rich text; the Risk column no longer shows a stray letter; more accessible names.
+- `Gate(..., redact=[...])` / `--redact PARAM` keep named parameter values out of the audit log and queue file; approvals still bind to the real values.
+- A retried held call reuses the pending request instead of adding a copy. Requests record the policy name and the rule's reason.
+- If the tool ran but its audit entry cannot be written, the result is returned with a stderr warning, so callers do not retry the side effect. A review whose audit write fails says the review was saved.
+- The proxy no longer hangs on a server that ignores EOF (terminate after 5 s).
+- Provider `base_url` is shown without credentials, query or fragment.
+- The Audit Trail date filter uses local calendar days; time columns say UTC.
+- `publish.yml` runs only after a successful Release run for a version tag, re-runs the tests and demo, and pins every action to a commit SHA.
+- The example policy uses parameter constraints, matching the README.
 
 ### Security
 

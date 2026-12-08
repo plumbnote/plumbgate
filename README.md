@@ -31,7 +31,7 @@ curl -fsSL https://raw.githubusercontent.com/plumbnote/plumbgate/main/install.sh
 
 Both need Python 3.9+. They install release **v1.1.1** (the default tag in the scripts; see the version note above) into a private virtualenv (`%LOCALAPPDATA%\PlumbGate` or `~/.local/share/plumbgate`), put `plumbgate` and `plumbgate-gui` on your PATH, and on Windows add a Start Menu shortcut. Read the scripts first if you like: [install.ps1](https://github.com/plumbnote/plumbgate/blob/main/install.ps1), [install.sh](https://github.com/plumbnote/plumbgate/blob/main/install.sh). Set `PLUMBGATE_VERSION=<tag>` to pick another release tag, or `PLUMBGATE_SOURCE=https://github.com/plumbnote/plumbgate/archive/refs/heads/main.zip` to install the current `main` (what this README documents). To uninstall, delete that folder (plus `~/.local/bin/plumbgate*` or the `%LOCALAPPDATA%\PlumbGate\bin` entry in your user PATH).
 
-Prefer pip? `pip install "plumbgate[gui] @ https://github.com/plumbnote/plumbgate/archive/refs/tags/v1.1.1.zip"` installs v1.1.1; use `.../archive/refs/heads/main.zip` for `main`. A standalone Windows `.exe` is attached to each [release](https://github.com/plumbnote/plumbgate/releases).
+Prefer pip? `pip install "plumbgate[gui] @ https://github.com/plumbnote/plumbgate/archive/refs/tags/v1.1.1.zip"` installs v1.1.1; use `.../archive/refs/heads/main.zip` for `main`. A standalone Windows `.exe` of the desktop app is attached to each [release](https://github.com/plumbnote/plumbgate/releases); it does not include the `plumbgate` CLI (`run`, `mcp-proxy`, `approvals`), which needs the Python install.
 
 ## See it run
 
