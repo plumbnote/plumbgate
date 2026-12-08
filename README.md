@@ -311,7 +311,9 @@ Every entry carries `prev` (the previous entry's hash) and `hash` (SHA-256 of th
 
 Query and export via the **Audit Trail** page, `plumbgate audit export`, or `AuditLog.query(...)` + `export_entries(...)` in `jsonl`, `json`, `csv` or `md`.
 
-> **Note**: Params are logged as given. Do not pass secrets (API keys, tokens, passwords) inside tool call parameters.
+**Sensitive parameters.** By default params are written to the audit log and the queue file as given. Name the ones that must never reach disk with `Gate(..., redact=["card_number", "email"])` or `--redact card_number` (repeatable) on `run` and `mcp-proxy`: their values are stored as `"[redacted]"` in every audit entry and queue entry, while the approval still binds to the real value (the fingerprint is computed before redaction) and the tool still receives it. A reviewer then approves without seeing that value. Redaction is by parameter name; a secret inside some other parameter is still written.
+
+**Retention.** Nothing is deleted automatically: `audit.jsonl` grows forever, and `queue.json` keeps closed (consumed, rejected, cancelled, expired) requests. To rotate the audit log, run `plumbgate audit verify`, record the printed head hash somewhere else, then move the file to your archive; the next write starts a new chain. The queue can be archived the same way when nothing is pending or approved. How long to keep these files is your decision (they can hold personal data from tool parameters).
 
 ## Agent integration
 

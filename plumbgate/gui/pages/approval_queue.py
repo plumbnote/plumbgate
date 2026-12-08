@@ -342,7 +342,8 @@ class ApprovalQueuePage(QWidget):
             f"Expires {request.expires_at} unless used first" if open_request and request.expires_at else ""
         )
         self.detail_risk.set_risk(risk.level, risk.reasons)
-        self.risk_reasons.setText("\n".join(risk.reasons) or "No elevated risk signals")
+        held = [f"Held by {request.policy or 'policy'}: {request.reason}"] if request.reason else []
+        self.risk_reasons.setText("\n".join(held + (risk.reasons or ["No elevated risk signals"])))
         self.params_view.setPlainText(json.dumps(params, indent=2, default=str))
         self.detail_reviewer.setText(request.reviewer or "—")
         self.detail_reviewed_at.setText(request.reviewed_at or "—")

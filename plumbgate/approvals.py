@@ -40,6 +40,8 @@ class Request:
     note: str | None
     consumed_at: str | None
     expires_at: str | None = None
+    policy: str | None = None  # policy that held the call
+    reason: str | None = None  # the rule's reason, shown to the reviewer
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -78,6 +80,13 @@ def _canonical_fingerprint(action: str, params: dict[str, Any]) -> str:
 
 
 fingerprint = _canonical_fingerprint
+
+REDACTED = "[redacted]"
+
+
+def redacted(params: dict[str, Any], names: Any) -> dict[str, Any]:
+    """``params`` with the values of the parameters in ``names`` replaced by "[redacted]"."""
+    return {k: REDACTED if k in names else v for k, v in params.items()} if names else params
 
 
 def _iso(dt: datetime) -> str:
@@ -173,15 +182,21 @@ class ApprovalQueue:
         self,
         action: str,
         params: dict[str, Any],
-        policy_name: str,
+        policy_name: str | None = None,
         requested_by: str | None = None,
+        reason: str | None = None,
+        redact: Any = (),
     ) -> Request:
-        """Submit a new approval request."""
+        """Submit an approval request, or return the pending one for the identical call.
+
+        The fingerprint covers the real ``params``; the stored copy has the parameters named in
+        ``redact`` replaced, so the queue file never holds their values.
+        """
         now = datetime.now(timezone.utc)
         request = Request(
             id=uuid.uuid4().hex,
             action=action,
-            params=params,
+            params=redacted(params, redact),
             fingerprint=_canonical_fingerprint(action, params),
             status="pending",
             requested_at=_iso(now),
@@ -191,9 +206,15 @@ class ApprovalQueue:
             note=None,
             consumed_at=None,
             expires_at=_iso(now + timedelta(seconds=self.ttl_seconds)),
+            policy=policy_name,
+            reason=reason,
         )
         with self._lock():
             data = self._read(strict=True)
+            for existing in data["requests"]:
+                # A retried call must not flood the reviewer with copies (approval fatigue).
+                if existing["status"] == "pending" and existing["fingerprint"] == request.fingerprint:
+                    return Request.from_dict(existing)
             data["requests"].append(request.to_dict())
             self._write(data)
         return request

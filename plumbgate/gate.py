@@ -5,7 +5,7 @@ import json
 import sys
 from typing import Any, Callable
 
-from .approvals import ApprovalError, ApprovalQueue
+from .approvals import ApprovalError, ApprovalQueue, redacted
 from .audit import AuditLog
 from .policy import Decision, Policy
 
@@ -27,10 +27,13 @@ class ApprovalRequired(Exception):
 class Gate:
     """Enforces policy decisions at tool boundaries."""
 
-    def __init__(self, policy: Policy, queue: ApprovalQueue, audit: AuditLog) -> None:
+    def __init__(self, policy: Policy, queue: ApprovalQueue, audit: AuditLog, redact: Any = ()) -> None:
+        """``redact``: parameter names whose values are never written to the audit log or the
+        queue file (stored as "[redacted]"). Approvals still bind to the real values."""
         self.policy = policy
         self.queue = queue
         self.audit = audit
+        self.redact = frozenset(redact)
 
     def check(self, action: str, params: dict[str, Any] | None = None) -> Decision:
         """Evaluate and audit the decision without running anything."""
@@ -87,35 +90,36 @@ class Gate:
         assert isinstance(params, dict)
         evaluated = dict(params)
         params = {**evaluated, **bind} if bind else evaluated  # what is approved, audited and run
+        shown = redacted(params, self.redact)  # what is written to disk
 
         decision = self.policy.evaluate(action, evaluated)
         self.audit.record("decision", **decision.to_dict())
 
         if decision.decision == "deny":
-            self.audit.record("blocked", action=action, decision="deny", policy=self.policy.name, params=params, reason=decision.reason)
+            self.audit.record("blocked", action=action, decision="deny", policy=self.policy.name, params=shown, reason=decision.reason)
             raise Denied(decision)
 
         request_id = None
         if decision.decision == "request_approval":
             if approval_id is None:
-                request = self.queue.submit(action, params, self.policy.name)
-                self.audit.record("approval_requested", action=action, policy=self.policy.name, params=params, request_id=request.id)
+                request = self.queue.submit(action, params, self.policy.name, reason=decision.reason, redact=self.redact)
+                self.audit.record("approval_requested", action=action, policy=self.policy.name, params=shown, request_id=request.id)
                 raise ApprovalRequired(request.id)
             try:
                 if not isinstance(approval_id, str):
                     raise ApprovalError("approval id must be a string")
                 self.queue.consume(approval_id, action, params)
             except ApprovalError as e:
-                self.audit.record("blocked", action=action, decision="request_approval", policy=self.policy.name, params=params, request_id=str(approval_id), reason=str(e))
+                self.audit.record("blocked", action=action, decision="request_approval", policy=self.policy.name, params=shown, request_id=str(approval_id), reason=str(e))
                 raise Denied(decision) from e
             request_id = approval_id
-            self.audit.record("approval_consumed", action=action, policy=self.policy.name, params=params, request_id=request_id)
+            self.audit.record("approval_consumed", action=action, policy=self.policy.name, params=shown, request_id=request_id)
         elif decision.decision != "allow":  # unknown decision value: fail closed
-            self.audit.record("blocked", action=action, decision="deny", policy=self.policy.name, params=params, reason=f"unknown decision {decision.decision!r}")
+            self.audit.record("blocked", action=action, decision="deny", policy=self.policy.name, params=shown, reason=f"unknown decision {decision.decision!r}")
             raise Denied(decision)
 
         extra = {"request_id": request_id} if request_id else {}
-        fields = dict(action=action, decision=decision.decision, policy=self.policy.name, params=params, **extra)
+        fields = dict(action=action, decision=decision.decision, policy=self.policy.name, params=shown, **extra)
         try:
             result = tool_fn(**params)
         except Exception as e:

@@ -110,7 +110,7 @@ def cmd_approvals(args: argparse.Namespace) -> int:
         for r in requests:
             print(
                 f"{r.id}  {r.status:<10}  {r.action}  {r.params}  "
-                f"requested_by={r.requested_by or '-'}  expires_at={r.expires_at or '-'}"
+                f"policy={r.policy or '-'}  reason={r.reason or '-'}  expires_at={r.expires_at or '-'}"
             )
         return 0
 
@@ -129,7 +129,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     policy = Policy.load(args.policy)
     queue = ApprovalQueue(args.queue)
     audit = AuditLog(args.audit)
-    gate = Gate(policy, queue, audit)
+    gate = Gate(policy, queue, audit, redact=args.redact)
 
     params = _parse_params(args.param, args.param_json)
 
@@ -175,7 +175,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
 def cmd_mcp_proxy(args: argparse.Namespace) -> int:
     from .mcp_proxy import run_proxy
 
-    gate = Gate(Policy.load(args.policy), ApprovalQueue(args.queue), AuditLog(args.audit))
+    gate = Gate(Policy.load(args.policy), ApprovalQueue(args.queue), AuditLog(args.audit), redact=args.redact)
     print(f"plumbgate mcp-proxy: policy {args.policy}, queue {args.queue}, audit {args.audit}", file=sys.stderr)
     return run_proxy(gate, args.command)
 
@@ -222,6 +222,8 @@ def _data_args(parser: argparse.ArgumentParser) -> None:
     """--queue / --audit default to the files the desktop app watches ($PLUMBGATE_HOME or ~/.plumbgate)."""
     parser.add_argument("--queue", default=str(paths.queue_path()), help="Queue file (default: %(default)s)")
     parser.add_argument("--audit", default=str(paths.audit_path()), help="Audit log (default: %(default)s)")
+    parser.add_argument("--redact", action="append", default=[], metavar="PARAM",
+                        help="Never write this parameter's value to the audit log or queue (repeatable)")
 
 
 def main(argv: list[str] | None = None) -> int:

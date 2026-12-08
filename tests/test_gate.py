@@ -291,6 +291,34 @@ class TestGate(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertIn("audit entry was not written", err.getvalue())
 
+    def test_redacted_params_never_reach_disk_but_approval_still_binds(self):
+        # PG-12
+        gate = Gate(self.policy, self.queue, self.audit, redact=["card"])
+        with self.assertRaises(ApprovalRequired) as held:
+            gate.execute(lambda **kw: kw, "refund_order", {"order_id": "1", "card": "4111111111111111"})
+        request_id = held.exception.request_id
+        self.assertEqual(self.queue.get(request_id).params, {"order_id": "1", "card": "[redacted]"})
+        self.queue.approve(request_id, "r", audit=self.audit)
+        with self.assertRaises(Denied):  # a different card number is a different call
+            gate.execute(lambda **kw: kw, "refund_order", {"order_id": "1", "card": "5500"}, approval_id=request_id)
+        got = gate.execute(lambda **kw: kw, "refund_order", {"order_id": "1", "card": "4111111111111111"},
+                           approval_id=request_id)
+        self.assertEqual(got["card"], "4111111111111111")  # the tool gets the real value
+        on_disk = self.audit.path.read_text() + self.queue.path.read_text()
+        self.assertNotIn("4111111111111111", on_disk)
+        self.assertNotIn("5500", on_disk)
+
+    def test_retried_held_call_reuses_the_pending_request(self):
+        # PG-14
+        ids = set()
+        for _ in range(3):
+            with self.assertRaises(ApprovalRequired) as held:
+                self.gate.execute(lambda **kw: kw, "refund_order", {"order_id": "1"})
+            ids.add(held.exception.request_id)
+        self.assertEqual(len(ids), 1)
+        request = self.queue.get(ids.pop())
+        self.assertEqual((request.policy, request.reason), ("test", "refunds need review"))  # PG-17
+
     def test_bind_is_approved_audited_and_passed_but_not_evaluated(self):
         policy = Policy.from_dict({"name": "p", "rules": [
             {"action": "pay", "decision": "request_approval", "params": {"amount": {"type": "number"}}}]})
