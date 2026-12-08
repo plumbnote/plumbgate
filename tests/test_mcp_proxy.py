@@ -115,6 +115,23 @@ class TestMcpProxy(unittest.TestCase):
         self.assertEqual(seen, ["initialize", "notifications/initialized", "ping", "resources/list", "prompts/get", None])
         self.assertEqual(self.server_calls(), [])
 
+    def test_requests_shaped_as_notifications_are_not_gated_or_queued(self):
+        # A "notifications/..." method with an id is a request: gated like any other (default deny).
+        # A gated method without an id (a notification-form tools/call) gets no reply, so it is
+        # dropped: never forwarded and never queued for a reviewer.
+        replies = self.proxy([
+            {"jsonrpc": "2.0", "id": 1, "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "refund_order",
+                                                                    "arguments": {"order_id": "A-1", "amount": 1}}},
+            {"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "read_order", "arguments": {}}},
+            {"jsonrpc": "2.0", "method": "resources/read", "params": {"uri": "file:///etc/passwd"}},
+        ])
+        self.assertIn("default deny", replies[1]["error"]["message"])
+        self.assertEqual(list(replies), [1])
+        self.assertFalse(Path(str(self.server_log) + ".methods").exists())
+        self.assertEqual(self.server_calls(), [])
+        self.assertEqual(ApprovalQueue(self.work / "queue.json").list(), [])
+
     def test_malformed_queue_entry_does_not_crash_the_proxy(self):
         # PG-04: a schema-invalid entry used to kill the proxy with a TypeError.
         (self.work / "queue.json").write_text('{"requests":[{"id":"x"}, 7]}', encoding="utf-8")

@@ -4,7 +4,8 @@ Sits between an MCP client and a stdio MCP server (newline-delimited JSON-RPC). 
 
 - ``tools/call``: gated with the tool name as the action and ``arguments`` as the params.
 - Passed through ungated: the methods in ``PASSTHROUGH`` (handshake, ping, list methods),
-  notifications (``notifications/*``) and responses to requests the server sent.
+  notifications (``notifications/*`` without an ``id``) and responses to requests the server sent.
+- Any other method sent without an ``id`` is dropped (not forwarded, not queued).
 - Every other request (``resources/read``, ``prompts/get``, ``completion/complete``, ...) is
   gated with the method name as the action and its ``params`` as the params. A policy that
   has no rule for it denies it, so data a server exposes as resources or prompts is not
@@ -93,8 +94,17 @@ def handle_line(gate: Gate, line: bytes, forward: Callable[[bytes], None]) -> di
     if not isinstance(method, str):
         return {"jsonrpc": "2.0", "id": msg.get("id"),
                 "error": {"code": -32600, "message": "PlumbGate: message rejected, not forwarded (no method)"}}
-    if method in PASSTHROUGH or method.startswith("notifications/"):
+    if method in PASSTHROUGH or (method.startswith("notifications/") and "id" not in msg):
         _forward_raw(msg, forward)
+        return None
+    if "id" not in msg:
+        # A gated method sent as a notification gets no reply, so it could only run unseen or sit in
+        # the reviewer's queue with nobody waiting: dropped, never forwarded, never queued.
+        try:
+            gate.audit.record("blocked", action=str(method), decision="deny", policy=gate.policy.name,
+                              reason="request without an id (notification) is not forwarded")
+        except OSError:
+            pass
         return None
 
     if tool_call:
