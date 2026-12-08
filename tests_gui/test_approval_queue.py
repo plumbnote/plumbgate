@@ -103,3 +103,31 @@ def test_reviewer_is_remembered(ctx, qapp):
     page.findChild(QLineEdit, "reviewerName").setText("grace")
     again = _page(ctx)
     assert again.findChild(QLineEdit, "reviewerName").text() == "grace"
+
+
+def test_agent_text_is_shown_as_plain_text_never_rich_text(ctx, qapp):
+    # PG-06: HTML in a parameter must not be rendered in the reviewer's decision screen.
+    from PySide6.QtCore import Qt
+
+    from plumbgate.gui.widgets.risk_badge import RiskBadge
+
+    _submit(ctx, "<b>lookup</b>", {"scope": '<b style="color:red">APPROVED BY SECURITY</b>*'})
+    page = _page(ctx)
+    for name in ("detailAction", "riskReasons", "detailReviewer", "detailStatus", "banner"):
+        assert page.findChild(QLabel, name).textFormat() == Qt.PlainText, name
+    assert "APPROVED BY SECURITY" in page.findChild(QLabel, "riskReasons").text()
+    badge = page.findChild(RiskBadge, "detailRisk")
+    assert badge.textFormat() == Qt.PlainText
+    assert "&lt;b style=" in badge.toolTip()  # escaped, so the tooltip shows the markup literally
+
+
+def test_risk_cell_has_no_text_under_the_chip_but_keeps_an_accessible_level(ctx, qapp):
+    # PG-19 / PG-28
+    from PySide6.QtCore import Qt
+
+    _submit(ctx, "delete_order", {"order_id": "1"})
+    page = _page(ctx)
+    item = page.findChild(QTableWidget, "queueTable").item(0, 4)
+    assert item.text() == ""
+    assert item.data(Qt.AccessibleTextRole) in ("low", "medium", "high")
+    assert page.findChild(QLineEdit, "reviewerName").accessibleName() == "Reviewer name"
