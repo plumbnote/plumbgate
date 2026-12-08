@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import shutil
 import subprocess
 import sys
 from typing import Any
@@ -136,10 +138,12 @@ def cmd_run(args: argparse.Namespace) -> int:
     def tool_fn(argv: list[str], **_params: Any) -> subprocess.CompletedProcess:
         return subprocess.run(argv, capture_output=False)  # runs exactly the argv the approval is bound to
 
+    # The command line, the working directory and the program argv[0] resolves to are bound into
+    # the request: the same argv run from another directory or PATH is another command.
+    exe = shutil.which(args.command[0])
+    bind = {"argv": list(args.command), "cwd": os.getcwd(), "exe": os.path.abspath(exe) if exe else None}
     try:
-        # The command line is bound into the request: an approval for one command never runs another.
-        result = gate.execute(tool_fn, args.action, params, approval_id=args.approval_id,
-                              bind={"argv": list(args.command)})
+        result = gate.execute(tool_fn, args.action, params, approval_id=args.approval_id, bind=bind)
         return result.returncode
     except ApprovalRequired as e:
         print(e.request_id)

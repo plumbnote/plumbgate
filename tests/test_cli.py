@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -251,7 +253,23 @@ class TestCLI(unittest.TestCase):
         from plumbgate.approvals import ApprovalQueue
         req = ApprovalQueue(self.queue_path).list()[0]
         self.assertEqual(req.params, {"order_id": "123", "amount": 50,
-                                      "argv": [sys.executable, "-c", "print(42)"]})
+                                      "argv": [sys.executable, "-c", "print(42)"], "cwd": os.getcwd(),
+                                      "exe": os.path.abspath(shutil.which(sys.executable))})
+
+    def test_run_approval_is_bound_to_the_working_directory(self):
+        # The same argv from another directory can run another program (./refund.py): refused.
+        code, out, _ = self._run("refund_order", "--", sys.executable, "-c", "print(1)")
+        request_id = out.strip()
+        from plumbgate.approvals import ApprovalQueue
+        ApprovalQueue(self.queue_path).approve(request_id, "reviewer1")
+        old = os.getcwd()
+        os.chdir(self.root)
+        try:
+            code, _, err = self._run("--approval-id", request_id, "refund_order", "--", sys.executable, "-c", "print(1)")
+        finally:
+            os.chdir(old)
+        self.assertEqual(code, 4)
+        self.assertIn("fingerprint mismatch", err)
 
     def test_params_stay_strings_unless_typed(self):
         # PG-02: `account=007` must stay "007" so a string match in a deny rule still applies.
