@@ -141,7 +141,7 @@ DARK_QSS = _SHARED + """
 QMainWindow, QWidget#appRoot, QDialog { background: #12151c; color: #e7ecf3; }
 QWidget#sidebar { background: #0e1219; }
 QWidget#pageStack, QStackedWidget { background: #12151c; }
-QLabel { color: #e7ecf3; }
+QLabel, QCheckBox, QRadioButton { color: #e7ecf3; }
 QLabel#brandTag, QLabel#muted { color: #93a0b5; }
 QLabel#sectionTitle { font-size: 15px; font-weight: 650; color: #f4f7fb; }
 QPushButton[nav="true"] { color: #c5d0de; }
@@ -186,7 +186,7 @@ LIGHT_QSS = _SHARED + """
 QMainWindow, QWidget#appRoot, QDialog { background: #f3f5f8; color: #1c2430; }
 QWidget#sidebar { background: #e6edf2; }
 QWidget#pageStack, QStackedWidget { background: #f3f5f8; }
-QLabel { color: #1c2430; }
+QLabel, QCheckBox, QRadioButton { color: #1c2430; }
 QLabel#brandTag, QLabel#muted { color: #5c6b80; }
 QLabel#sectionTitle { font-size: 15px; font-weight: 650; color: #14202c; }
 QPushButton[nav="true"] { color: #243140; }

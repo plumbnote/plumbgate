@@ -129,3 +129,22 @@ def test_date_filter_covers_whole_local_days():
     assert since == local
     assert until == local + timedelta(days=1) - timedelta(microseconds=1)
     assert since.utcoffset() == local.utcoffset()
+
+
+def test_filter_checkbox_and_last_header_are_readable(ctx, qapp):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QCheckBox
+
+    from plumbgate.gui.theme import apply_theme
+
+    apply_theme(qapp, "dark")
+    page = _page(ctx)
+    box = page.findChild(QCheckBox, "filterDates")
+    qapp.processEvents()
+    image = box.grab().toImage()
+    # "Date range" used to be drawn in the default dark palette text colour on the dark theme.
+    brightest = max(image.pixelColor(x, y).lightness() for x in range(image.width()) for y in range(image.height()))
+    assert brightest > 170
+    header = page.findChild(QTableWidget, "auditTable").horizontalHeader()
+    assert header.defaultAlignment() & Qt.AlignLeft
+    qapp.setStyleSheet("")

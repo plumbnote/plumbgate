@@ -178,6 +178,8 @@ class AuditTrailPage(QWidget):
         header = self.table.horizontalHeader()
         header.setStretchLastSection(True)
         header.setSectionResizeMode(QHeaderView.ResizeToContents)
+        # Left-aligned: a centred title of the wide last column (Reason) sat off-screen, so it looked unlabelled.
+        header.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self.table.setTextElideMode(Qt.ElideNone)
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
         self.table.setSelectionMode(QTableWidget.SingleSelection)
