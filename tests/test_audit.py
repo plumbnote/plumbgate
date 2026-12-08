@@ -183,3 +183,18 @@ class TestMarkdownExport(unittest.TestCase):
         argv = ["audit", "export", "--audit", str(d / "a.jsonl"), "--format", "md", "--out", str(d / "o.md")]
         self.assertEqual(cli.main(argv), 0)
         self.assertIn("| decision |", (d / "o.md").read_text(encoding="utf-8"))
+
+    def test_csv_export_neutralises_formulas(self):
+        # PG-05: agent-controlled text must not become a live spreadsheet formula.
+        import csv
+        import io
+        from plumbgate.audit import export_entries
+
+        evil = '=HYPERLINK("http://evil.example","click")'
+        entries = [{"event": "decision", "action": evil, "reason": "+1", "decision": "deny",
+                    "params": {"a": "x"}}, {"event": "decision", "action": "\tcmd", "reason": "@SUM(A1)"}]
+        text = export_entries(entries, fmt="csv", out=io.StringIO())
+        rows = list(csv.DictReader(io.StringIO(text)))
+        self.assertEqual(rows[0]["action"], "'" + evil)
+        self.assertEqual((rows[0]["reason"], rows[1]["action"], rows[1]["reason"]), ("'+1", "'\tcmd", "'@SUM(A1)"))
+        self.assertEqual(rows[0]["decision"], "deny")
