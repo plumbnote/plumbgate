@@ -7,6 +7,8 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
+    QFormLayout,
+    QHeaderView,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -35,6 +37,13 @@ def confirm_question(parent, title: str, text: str):
 
 
 _STATUSES = ("All", "Pending", "Approved", "Rejected", "Consumed", "Cancelled", "Expired")
+
+
+def _short_ts(value: str | None) -> str:
+    text = (value or "").strip()
+    if len(text) >= 16 and text[10] == "T":
+        return text[:10] + " " + text[11:16]
+    return text
 
 
 class ApprovalQueuePage(QWidget):
@@ -93,10 +102,14 @@ class ApprovalQueuePage(QWidget):
         self.queue_table.setHorizontalHeaderLabels(
             ["Status", "Action", "Request id", "Requested at", "Risk"]
         )
-        self.queue_table.horizontalHeader().setStretchLastSection(True)
+        header = self.queue_table.horizontalHeader()
+        header.setStretchLastSection(True)
+        header.setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(4, QHeaderView.ResizeToContents)
         self.queue_table.setSelectionBehavior(QTableWidget.SelectRows)
         self.queue_table.setSelectionMode(QTableWidget.SingleSelection)
         self.queue_table.verticalHeader().setVisible(False)
+        self.queue_table.verticalHeader().setDefaultSectionSize(32)
         self.queue_table.setEditTriggers(QTableWidget.NoEditTriggers)
         self.empty_state = QLabel(
             "No requests in this view. When an agent calls a tool that your policy marks "
@@ -150,16 +163,13 @@ class ApprovalQueuePage(QWidget):
         self.params_view.setToolTip("Full request parameters")
         detail_layout.addWidget(self.params_view, 1)
 
-        who = QHBoxLayout()
+        who = QFormLayout()
         self.detail_reviewer = QLabel("—")
         self.detail_reviewer.setObjectName("detailReviewer")
         self.detail_reviewed_at = QLabel("—")
         self.detail_reviewed_at.setObjectName("detailReviewedAt")
-        who.addWidget(QLabel("Reviewer"))
-        who.addWidget(self.detail_reviewer)
-        who.addWidget(QLabel("Reviewed"))
-        who.addWidget(self.detail_reviewed_at)
-        who.addStretch(1)
+        who.addRow("Reviewer", self.detail_reviewer)
+        who.addRow("Reviewed at", self.detail_reviewed_at)
         detail_layout.addLayout(who)
 
         self.reviewer_name = QLineEdit()
@@ -177,9 +187,11 @@ class ApprovalQueuePage(QWidget):
         actions = QHBoxLayout()
         self.btn_approve = QPushButton("Approve")
         self.btn_approve.setObjectName("btnApprove")
+        self.btn_approve.setProperty("role", "primary")
         self.btn_approve.setToolTip("Approve the selected pending request")
         self.btn_reject = QPushButton("Reject")
         self.btn_reject.setObjectName("btnReject")
+        self.btn_reject.setProperty("role", "danger")
         self.btn_reject.setToolTip("Reject the selected pending request")
         self.btn_cancel = QPushButton("Cancel / revoke")
         self.btn_cancel.setObjectName("btnCancel")
@@ -260,7 +272,7 @@ class ApprovalQueuePage(QWidget):
             request.status,
             request.action,
             request.id,
-            request.requested_at,
+            _short_ts(request.requested_at),
             risk.level,
         ]
         for column, value in enumerate(values):
@@ -268,6 +280,14 @@ class ApprovalQueuePage(QWidget):
             if column == 0:
                 item.setData(Qt.UserRole, request.id)
             self.queue_table.setItem(row, column, item)
+        badge = RiskBadge()
+        badge.set_risk(risk.level, risk.reasons)
+        holder = QWidget()
+        chip = QHBoxLayout(holder)
+        chip.setContentsMargins(6, 2, 6, 2)
+        chip.addWidget(badge)
+        chip.addStretch(1)
+        self.queue_table.setCellWidget(row, 4, holder)
 
     def _on_selection(self) -> None:
         request = self._request_for_row(self.queue_table.currentRow())

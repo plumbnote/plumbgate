@@ -39,10 +39,10 @@ def app_icon() -> QIcon:
     return icon
 
 
-def _stroke_icon(size: int, draw) -> QIcon:
+def _stroke_icon(size: int, color: str, draw) -> QIcon:
     pixmap, painter = _canvas(size)
-    pen = QPen(QColor("#d5efe8"))
-    pen.setWidthF(max(1.4, size / 12))
+    pen = QPen(QColor(color))
+    pen.setWidthF(max(1.6, size / 11))
     pen.setCapStyle(Qt.RoundCap)
     pen.setJoinStyle(Qt.RoundJoin)
     painter.setPen(pen)
@@ -52,31 +52,47 @@ def _stroke_icon(size: int, draw) -> QIcon:
     return QIcon(pixmap)
 
 
-def nav_icon(kind: str) -> QIcon:
-    size = 18
+def nav_icon(kind: str, color: str = "#d5efe8") -> QIcon:
+    """Draw a sidebar icon. Audit is a checklist, not a letter E."""
+    size = 24
 
     def policy(painter: QPainter, side: int) -> None:
-        painter.drawRoundedRect(QRectF(3, 2, side - 6, side - 4), 2, 2)
-        painter.drawLine(QPointF(6, 7), QPointF(side - 6, 7))
-        painter.drawLine(QPointF(6, 11), QPointF(side - 8, 11))
+        body = QRectF(4, 3, side - 9, side - 6)
+        painter.drawRoundedRect(body, 2, 2)
+        painter.drawLine(QPointF(side - 9, 3), QPointF(side - 3, 9))
+        painter.drawLine(QPointF(side - 9, 3), QPointF(side - 9, 9))
+        painter.drawLine(QPointF(side - 9, 9), QPointF(side - 3, 9))
+        painter.drawLine(QPointF(7, 11), QPointF(side - 10, 11))
+        painter.drawLine(QPointF(7, 15), QPointF(side - 11, 15))
 
     def queue(painter: QPainter, side: int) -> None:
         painter.drawEllipse(QRectF(3, 3, side - 6, side - 6))
-        painter.drawLine(QPointF(side / 2, 6), QPointF(side / 2, side / 2))
-        painter.drawLine(QPointF(side / 2, side / 2), QPointF(side - 6, side / 2))
+        painter.drawLine(QPointF(side / 2, 7), QPointF(side / 2, side / 2))
+        painter.drawLine(QPointF(side / 2, side / 2), QPointF(side - 8, side / 2 + 1))
 
     def audit(painter: QPainter, side: int) -> None:
-        painter.drawLine(QPointF(5, 4), QPointF(5, side - 4))
-        painter.drawLine(QPointF(5, 4), QPointF(side - 4, 4))
-        painter.drawLine(QPointF(5, side / 2), QPointF(side - 6, side / 2))
-        painter.drawLine(QPointF(5, side - 4), QPointF(side - 4, side - 4))
+        box = side * 0.30
+        gap = side * 0.18
+        top = 3.0
+        for index in range(2):
+            y = top + index * (box + gap)
+            painter.drawRoundedRect(QRectF(3, y, box, box), 1.5, 1.5)
+            line_y = y + box / 2
+            painter.drawLine(QPointF(3 + box + 3, line_y), QPointF(side - 3, line_y))
+        check_y = top
+        painter.drawLine(QPointF(4.2, check_y + box * 0.55), QPointF(3 + box * 0.42, check_y + box * 0.82))
+        painter.drawLine(QPointF(3 + box * 0.42, check_y + box * 0.82), QPointF(3 + box * 0.95, check_y + box * 0.18))
 
     def settings(painter: QPainter, side: int) -> None:
-        painter.drawEllipse(QRectF(5, 5, side - 10, side - 10))
-        painter.drawLine(QPointF(side / 2, 2), QPointF(side / 2, 5))
-        painter.drawLine(QPointF(side / 2, side - 5), QPointF(side / 2, side - 2))
-        painter.drawLine(QPointF(2, side / 2), QPointF(5, side / 2))
-        painter.drawLine(QPointF(side - 5, side / 2), QPointF(side - 2, side / 2))
+        center = side / 2
+        radius = side * 0.22
+        painter.drawEllipse(QRectF(center - radius, center - radius, radius * 2, radius * 2))
+        for angle in range(0, 360, 45):
+            painter.save()
+            painter.translate(center, center)
+            painter.rotate(angle)
+            painter.drawLine(QPointF(radius + 1.5, 0), QPointF(side * 0.42, 0))
+            painter.restore()
 
     drawers = {
         "policy": policy,
@@ -84,4 +100,4 @@ def nav_icon(kind: str) -> QIcon:
         "audit": audit,
         "settings": settings,
     }
-    return _stroke_icon(size, drawers.get(kind, policy))
+    return _stroke_icon(size, color, drawers.get(kind, policy))

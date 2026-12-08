@@ -4,13 +4,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QDate, Qt, QTimer
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDateEdit,
     QFileDialog,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QLineEdit,
     QPlainTextEdit,
@@ -115,14 +116,19 @@ class AuditTrailPage(QWidget):
         self.filter_dates = QCheckBox("Date range")
         self.filter_dates.setObjectName("filterDates")
         self.filter_dates.setToolTip("Limit rows to the selected dates")
+        today = QDate.currentDate()
         self.date_from = QDateEdit()
         self.date_from.setObjectName("dateFrom")
         self.date_from.setCalendarPopup(True)
         self.date_from.setDisplayFormat("yyyy-MM-dd")
+        self.date_from.setDate(today)
+        self.date_from.hide()
         self.date_to = QDateEdit()
         self.date_to.setObjectName("dateTo")
         self.date_to.setCalendarPopup(True)
         self.date_to.setDisplayFormat("yyyy-MM-dd")
+        self.date_to.setDate(today)
+        self.date_to.hide()
         self.btn_refresh = QPushButton("Refresh")
         self.btn_refresh.setObjectName("btnRefresh")
         self.btn_refresh.setToolTip("Reload the audit log (F5)")
@@ -139,7 +145,7 @@ class AuditTrailPage(QWidget):
         filters.addWidget(self.btn_export)
         root.addLayout(filters)
 
-        self.providers_strip = QLabel("Providers: —")
+        self.providers_strip = QLabel("Providers: none configured (~/.plumbnote/providers.json)")
         self.providers_strip.setObjectName("providersStrip")
         self.providers_strip.setWordWrap(True)
         self.providers_strip.setToolTip("Read-only provider names and models. Secrets are never shown.")
@@ -158,7 +164,10 @@ class AuditTrailPage(QWidget):
         self.table = QTableWidget(0, len(_COLUMNS))
         self.table.setObjectName("auditTable")
         self.table.setHorizontalHeaderLabels(list(_HEADERS))
-        self.table.horizontalHeader().setStretchLastSection(True)
+        header = self.table.horizontalHeader()
+        header.setStretchLastSection(True)
+        header.setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.table.setTextElideMode(Qt.ElideNone)
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
         self.table.setSelectionMode(QTableWidget.SingleSelection)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
@@ -169,15 +178,15 @@ class AuditTrailPage(QWidget):
         self.detail.setReadOnly(True)
         self.detail.setToolTip("Full JSON for the selected audit row")
         splitter.addWidget(self.detail)
-        splitter.setStretchFactor(0, 3)
-        splitter.setStretchFactor(1, 2)
+        splitter.setStretchFactor(0, 4)
+        splitter.setStretchFactor(1, 1)
         bind_splitter(self.ctx, splitter, "audit")
         root.addWidget(splitter, 1)
 
         self.search.textChanged.connect(lambda _t: self.refresh(force=True))
         self.event_filter.currentIndexChanged.connect(lambda _i: self.refresh(force=True))
         self.decision_filter.currentIndexChanged.connect(lambda _i: self.refresh(force=True))
-        self.filter_dates.toggled.connect(lambda _c: self.refresh(force=True))
+        self.filter_dates.toggled.connect(self._toggle_dates)
         self.date_from.dateChanged.connect(lambda _d: self.refresh(force=True))
         self.date_to.dateChanged.connect(lambda _d: self.refresh(force=True))
         self.btn_refresh.clicked.connect(lambda: self.refresh(force=True))
@@ -234,11 +243,14 @@ class AuditTrailPage(QWidget):
                 value = entry.get(key, "")
                 if not isinstance(value, str):
                     value = "" if value is None else json.dumps(value, default=str)
+                if key == "ts":
+                    value = _short_ts(value)
                 item = QTableWidgetItem(value)
                 if column == 0:
                     item.setData(Qt.UserRole, entry)
                 self.table.setItem(row, column, item)
         if self.table.rowCount():
+            self.table.resizeColumnsToContents()
             self.table.selectRow(0)
         else:
             self.detail.clear()
@@ -246,6 +258,11 @@ class AuditTrailPage(QWidget):
         self.empty_state.title.setText("No events match these filters" if filtered else "No audit events yet")
         self.empty_state.setVisible(self.table.rowCount() == 0)
         self._refresh_providers()
+
+    def _toggle_dates(self, checked: bool) -> None:
+        self.date_from.setVisible(checked)
+        self.date_to.setVisible(checked)
+        self.refresh(force=True)
 
     def focus_search(self) -> None:
         self.search.setFocus()
@@ -284,9 +301,16 @@ class AuditTrailPage(QWidget):
     def _refresh_providers(self) -> None:
         lines = self.ctx.provider_lines()
         if not lines:
-            self.providers_strip.setText("Providers: no metadata (names and models only).")
+            self.providers_strip.setText("Providers: none configured (~/.plumbnote/providers.json)")
             return
         self.providers_strip.setText("Providers: " + "  |  ".join(lines))
+
+
+def _short_ts(value: str) -> str:
+    text = (value or "").strip()
+    if len(text) >= 16 and text[10] == "T":
+        return text[:10] + " " + text[11:16]
+    return text
 
 
 def _format_for(path: str, selected: str) -> str:
