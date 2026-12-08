@@ -8,7 +8,7 @@ Use this checklist before tagging a `vX.Y.Z` release or publishing a GitHub rele
 
 ## 1. Automated Test Suite
 
-- [ ] **Core unit tests (stdlib-only, Python 3.8–3.12, no PySide6):**
+- [ ] **Core unit tests (stdlib-only, Python 3.9–3.12, no PySide6):**
   ```sh
   python -m unittest discover -s tests -v
   ```
@@ -47,7 +47,7 @@ Use this checklist before tagging a `vX.Y.Z` release or publishing a GitHub rele
 - [ ] **CLI smoke flags on the built executable:**
   ```powershell
   .\dist\PlumbGate\PlumbGate.exe --version
-  # Expected: PlumbGate 1.0.0 (exit 0)
+  # Expected: PlumbGate <version> (exit 0)
 
   $env:QT_QPA_PLATFORM = "offscreen"
   .\dist\PlumbGate\PlumbGate.exe --selftest
@@ -62,7 +62,7 @@ Use this checklist before tagging a `vX.Y.Z` release or publishing a GitHub rele
 ## 3. Clean-Machine Verification
 
 - [ ] Test the packaged ZIP on a clean Windows machine or VM **without Python or PySide6 installed**:
-  - Extract `PlumbGate-1.0.0-win64.zip`.
+  - Extract `PlumbGate-v<version>-windows-x64.zip`.
   - Launch `PlumbGate.exe` (acknowledge Windows SmartScreen prompt if unsigned).
   - Verify `~/.plumbgate` data directory is created automatically (`policies/`, `queue.json`, `audit.jsonl`, `settings.json`).
   - Verify Policy Studio simulator, Approval Queue empty state, Audit Trail, and Settings (`None configured` when `~/.plumbnote/providers.json` is absent) all work without errors or missing-DLL popups.
@@ -71,10 +71,10 @@ Use this checklist before tagging a `vX.Y.Z` release or publishing a GitHub rele
 
 ## 4. Version, License & Documentation Consistency
 
-- [ ] `pyproject.toml`: `version = "1.0.0"`, `license = "MIT"`, `[project.gui-scripts] plumbgate-gui = "plumbgate.gui.app:main"`.
-- [ ] `plumbgate/__init__.py`: `__version__ == "1.0.0"`.
-- [ ] `PlumbGate.exe --version` prints `PlumbGate 1.0.0`.
-- [ ] `CHANGELOG.md` has a complete `[1.0.0]` Keep a Changelog entry.
+- [ ] `pyproject.toml`: version is dynamic (read from `plumbgate.__version__`), `license = "MIT"`, `[project.gui-scripts] plumbgate-gui = "plumbgate.gui.app:main"`.
+- [ ] `plumbgate/__init__.py`: `__version__ == "<version>"`.
+- [ ] `PlumbGate.exe --version` prints `PlumbGate <version>`.
+- [ ] `CHANGELOG.md` has a complete `[<version>]` Keep a Changelog entry.
 - [ ] `LICENSE` is MIT with `Copyright (c) 2026 Plumbnote`.
 - [ ] `README.md` screenshots (`assets/screenshots/*_{dark,light}.png`) render properly on GitHub and all CLI/demo/test commands work verbatim.
 
@@ -103,7 +103,6 @@ Use this checklist before tagging a `vX.Y.Z` release or publishing a GitHub rele
 ## 6. CI Green on `main`
 
 - [ ] Confirm all GitHub Actions jobs on `main` HEAD are **green** (`gh run list --branch main --limit 1`):
-  - `Core tests (Python 3.8)`
   - `Core tests (Python 3.9)`
   - `Core tests (Python 3.10)`
   - `Core tests (Python 3.11)`
@@ -125,29 +124,29 @@ Use this checklist before tagging a `vX.Y.Z` release or publishing a GitHub rele
 2. Build and package the Windows release archive + SHA-256 checksum:
    ```powershell
    .\build.ps1
-   Compress-Archive -Path .\dist\PlumbGate\* -DestinationPath .\dist\PlumbGate-1.0.0-win64.zip -Force
-   $hash = (Get-FileHash .\dist\PlumbGate-1.0.0-win64.zip -Algorithm SHA256).Hash.ToLower()
-   "$hash  PlumbGate-1.0.0-win64.zip" | Set-Content -Encoding ascii .\dist\SHA256SUMS.txt
+   Compress-Archive -Path .\dist\PlumbGate\* -DestinationPath .\dist\PlumbGate-v<version>-windows-x64.zip -Force
+   $hash = (Get-FileHash .\dist\PlumbGate-v<version>-windows-x64.zip -Algorithm SHA256).Hash.ToLower()
+   "$hash  PlumbGate-v<version>-windows-x64.zip" | Set-Content -Encoding ascii .\dist\SHA256SUMS.txt
    ```
 3. Create and push the annotated tag:
    ```powershell
-   git tag -a v1.0.0 -m "PlumbGate 1.0.0"
-   git push origin v1.0.0
+   git tag -a v<version> -m "PlumbGate <version>"
+   git push origin v<version>
    ```
 4. Publish the GitHub Release attaching the ZIP and checksum:
    ```powershell
-   gh release create v1.0.0 `
-     --title "PlumbGate 1.0.0" `
+   gh release create v<version> `
+     --title "PlumbGate <version>" `
      --notes-file CHANGELOG.md `
-     .\dist\PlumbGate-1.0.0-win64.zip `
+     .\dist\PlumbGate-v<version>-windows-x64.zip `
      .\dist\SHA256SUMS.txt
    ```
 
 ---
 
-## 8. Known Limitations (1.0.0)
+## 8. Known Limitations (<version>)
 
-- **Unsigned Windows binary:** `PlumbGate.exe` is not Authenticode-signed in 1.0.0; Windows SmartScreen may display an "Unknown publisher" prompt on first launch.
+- **Unsigned Windows binary:** `PlumbGate.exe` is not Authenticode-signed in <version>; Windows SmartScreen may display an "Unknown publisher" prompt on first launch.
 - **Local file storage:** `queue.json` and `audit.jsonl` use atomic local file writes (`os.replace`) intended for single-machine, low-concurrency agent workflows rather than distributed multi-writer deployments.
-- **Python version split:** Core engine, CLI, and `demo/run.py` support **Python 3.8+**, whereas the optional PySide6 desktop GUI requires **Python 3.9+**.
+- **Python version split:** Core engine, CLI, and `demo/run.py` and the optional PySide6 desktop GUI support **Python 3.9+**.
 - **Read-only provider sync:** `~/.plumbnote/providers.json` is strictly read-only metadata for display; PlumbGate does not edit provider configs or read secrets/keyring.

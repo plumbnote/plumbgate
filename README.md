@@ -2,7 +2,7 @@
 
 ![PlumbGate — Gate an agent's next action](https://raw.githubusercontent.com/plumbnote/plumbgate/main/assets/logo.png)
 
-[![CI](https://github.com/plumbnote/plumbgate/actions/workflows/ci.yml/badge.svg)](https://github.com/plumbnote/plumbgate/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/plumbnote/plumbgate?style=flat-square&color=76E2AD)](https://github.com/plumbnote/plumbgate/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-76E2AD?style=flat-square)](https://github.com/plumbnote/plumbgate/blob/main/LICENSE) ![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-76E2AD?style=flat-square) ![Zero dependencies core](https://img.shields.io/badge/core-zero%20dependencies-76E2AD?style=flat-square)
+[![CI](https://github.com/plumbnote/plumbgate/actions/workflows/ci.yml/badge.svg)](https://github.com/plumbnote/plumbgate/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/plumbnote/plumbgate?style=flat-square&color=76E2AD)](https://github.com/plumbnote/plumbgate/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-76E2AD?style=flat-square)](https://github.com/plumbnote/plumbgate/blob/main/LICENSE) ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-76E2AD?style=flat-square) ![Zero dependencies core](https://img.shields.io/badge/core-zero%20dependencies-76E2AD?style=flat-square)
 
 **Deterministic policy and human approval for AI agent tool calls.** PlumbGate sits between an agent and its tools. Every call gets one of three decisions *before* anything runs: `allow`, `deny`, or `request_approval` (held until a person approves that exact call). For developers and ops teams who let agents touch refunds, deletes, emails or production systems.
 
@@ -33,7 +33,7 @@ Prefer pip? `pip install "plumbgate[gui] @ https://github.com/plumbnote/plumbgat
 
 ## See it run
 
-One command, no install, no credentials, Python 3.8+ standard library only:
+One command, no install, no credentials, Python 3.9+ standard library only:
 
 ```sh
 python demo/run.py        # from a checkout; `plumbgate demo` once installed
@@ -172,7 +172,7 @@ PlumbGate needs no API keys or secrets. Everything is local files plus a few opt
 
 ## Architecture
 
-- **Core (`plumbgate/*.py`, CLI, `demo/`)** — **Python 3.8+ standard library only**, zero GUI imports. Provides policy loading/validation/evaluation, the enforcement gate, a locked file-backed approval queue, a hash-chained audit log with verify/query/export, the MCP stdio proxy, heuristic risk hints for reviewers (display only; they never affect a decision), paths, and read-only provider metadata.
+- **Core (`plumbgate/*.py`, CLI, `demo/`)** — **Python 3.9+ standard library only**, zero GUI imports. Provides policy loading/validation/evaluation, the enforcement gate, a locked file-backed approval queue, a hash-chained audit log with verify/query/export, the MCP stdio proxy, heuristic risk hints for reviewers (display only; they never affect a decision), paths, and read-only provider metadata.
 - **Desktop GUI (`plumbgate/gui/`)** — Optional `PySide6-Essentials` extra (`pip install ".[gui]"`). Calls the exact same core Python APIs directly in-process.
 
 ### Project structure
@@ -207,7 +207,7 @@ PlumbGate can display configured provider **names, types, default models, and en
 
 ## CLI usage
 
-Core works with **Python 3.8+ standard library only** (no `pip install` required from a source checkout; use `python -m plumbgate`).
+Core works with **Python 3.9+ standard library only** (no `pip install` required from a source checkout; use `python -m plumbgate`).
 
 Enforcement. `--queue` and `--audit` default to `queue.json` and `audit.jsonl` in the data directory (`~/.plumbgate` or `$PLUMBGATE_HOME`), the same files the desktop app shows, so held calls appear in its Approval Queue page:
 
@@ -397,7 +397,7 @@ python -m venv .venv            # then activate it: .venv\Scripts\activate (Wind
 pip install -e ".[gui,dev]"     # core-only: pip install -e .
 ```
 
-Run core tests (Python 3.8+, stdlib only; includes the adversarial, race and MCP proxy suites):
+Run core tests (Python 3.9+, stdlib only; includes the adversarial, race and MCP proxy suites):
 
 ```sh
 python -m unittest discover -s tests -v
@@ -427,8 +427,8 @@ Build the standalone Windows desktop bundle (`dist/PlumbGate/PlumbGate.exe`) fro
 - **MCP proxy**: stdio only, not yet verified against third-party clients; see [Agent integration](#agent-integration).
 - **Regex `pattern` constraints** run with Python's `re`; write policies you trust, a pathological pattern can be slow.
 - **Windows executable signing**: `dist/PlumbGate/PlumbGate.exe` is unsigned, so SmartScreen may warn on first run.
-- **Python versions**: core, CLI and demo support **Python 3.8+** (CI: 3.8 to 3.12). The desktop GUI requires **Python 3.9+**.
-- **PyPI**: not published yet; install from the GitHub release as shown above.
+- **Python versions**: core, CLI, demo and desktop GUI need **Python 3.9+** (CI: core on 3.9 to 3.12 on Ubuntu, plus 3.12 on Windows and macOS).
+- **PyPI**: not published yet (the publish workflow waits for a trusted-publisher registration); install from GitHub as shown above.
 
 ## Roadmap
 
