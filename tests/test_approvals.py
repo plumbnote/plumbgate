@@ -186,6 +186,18 @@ class TestApprovalQueue(unittest.TestCase):
         self.assertEqual(len(kept), 4)
         self.assertIn("junk", kept)
 
+    def test_review_saved_but_audit_failed_is_reported_as_such(self):
+        # PG-16
+        class BrokenAudit:
+            def record(self, *a, **k):
+                raise OSError("disk full")
+
+        req = self.queue.submit("refund_order", {"order_id": "1"}, "p")
+        with self.assertRaises(ApprovalError) as ctx:
+            self.queue.approve(req.id, "alice", audit=BrokenAudit())
+        self.assertIn("is approved, but its audit entry was NOT written", str(ctx.exception))
+        self.assertEqual(self.queue.get(req.id).status, "approved")
+
     def test_cli_list_reports_a_corrupt_queue_instead_of_no_requests(self):
         # PG-15
         import contextlib

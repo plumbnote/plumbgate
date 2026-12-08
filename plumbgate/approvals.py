@@ -248,14 +248,17 @@ class ApprovalQueue:
             else:
                 raise ApprovalError(f"request {request_id} not found")
         if audit is not None:
-            audit.record(
-                f"approval_{new_status}",
-                action=req.action,
-                params=req.params,
-                request_id=req.id,
-                reviewer=reviewer,
-                note=note,
-            )
+            try:
+                audit.record(
+                    f"approval_{new_status}",
+                    action=req.action,
+                    params=req.params,
+                    request_id=req.id,
+                    reviewer=reviewer,
+                    note=note,
+                )
+            except OSError as e:  # the review is already saved: say so, never imply it did not happen
+                raise ApprovalError(f"request {request_id} is {new_status}, but its audit entry was NOT written ({e})") from e
         return req
 
     def approve(self, request_id: str, reviewer: str, note: str | None = None, audit: Any | None = None) -> Request:
