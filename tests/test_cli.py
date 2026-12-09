@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from plumbgate.approvals import ApprovalQueue
 from plumbgate.cli import main
 
 
@@ -189,7 +190,7 @@ class TestCLI(unittest.TestCase):
             "run", "--policy", str(self.policy_path),
             "--queue", str(self.queue_path),
             "--audit", str(self.audit_path),
-            "delete_order", "--", "echo", "hello"
+            "delete_order", "--", sys.executable, "-c", "print(1)"
         ])
         self.assertEqual(code, 4)
 
@@ -198,7 +199,7 @@ class TestCLI(unittest.TestCase):
             "run", "--policy", str(self.policy_path),
             "--queue", str(self.queue_path),
             "--audit", str(self.audit_path),
-            "refund_order", "--", "echo", "hello"
+            "refund_order", "--", sys.executable, "-c", "print(1)"
         ])
         self.assertEqual(code, 3)
         # Should print request ID
@@ -254,6 +255,31 @@ class TestCLI(unittest.TestCase):
             os.chdir(old)
         self.assertEqual(code, 0, err)
         self.assertTrue((self.root / "ran.txt").exists())
+
+    @unittest.skipUnless(os.name == "nt", "cmd.exe re-parses the arguments of .bat/.cmd files on Windows only")
+    def test_run_refuses_cmd_metacharacters_for_a_batch_file(self):
+        # One approved argument `a"&echo x> pwned.txt&rem` made cmd.exe run a second command.
+        (self.root / "tool.cmd").write_text("@echo off\r\necho %1\r\n")
+        old = os.getcwd()
+        os.chdir(self.root)
+        try:
+            for arg in ['a"&echo x> pwned.txt&rem', "a&echo x> pwned.txt", "%PATH%"]:
+                code, _, err = self._run("read_order", "--", "tool.cmd", arg)
+                self.assertEqual(code, 2, arg)
+                self.assertIn("refusing to start a batch file", err)
+            code, _, err = self._run("refund_order", "--", "tool.cmd", "a|b")
+        finally:
+            os.chdir(old)
+        self.assertEqual(code, 2)
+        self.assertFalse((self.root / "pwned.txt").exists())
+        self.assertEqual(ApprovalQueue(self.queue_path).list(), [])  # nothing queued for review
+
+    def test_run_refuses_a_command_that_is_not_found(self):
+        # No unbound OS lookup at launch, and no request queued for a command that cannot start.
+        code, _, err = self._run("refund_order", "--", "no-such-command-plumbgate-test")
+        self.assertEqual(code, 2)
+        self.assertIn("command not found", err)
+        self.assertEqual(ApprovalQueue(self.queue_path).list(), [])
 
     def test_run_refuses_a_param_named_argv(self):
         code, _, _ = self._run("read_order", "--param", "argv=x", "--", sys.executable, "-c", "print(1)")
@@ -345,7 +371,7 @@ class TestCLI(unittest.TestCase):
             "--audit", str(self.audit_path),
             "--approval-id", req.id,
             "refund_order", "--param", "order_id=123", "--param", "amount=500",
-            "--", "echo", "refunded"
+            "--", sys.executable, "-c", "print(1)"
         ])
         self.assertEqual(code, 4)
 

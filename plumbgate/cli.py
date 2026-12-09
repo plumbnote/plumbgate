@@ -126,6 +126,21 @@ def cmd_approvals(args: argparse.Namespace) -> int:
     return 0
 
 
+_CMD_META = set('"%&|<>^!\r\n')
+
+
+def _batch_file_problem(exe: str, args: list[str]) -> str | None:
+    """Windows starts .bat/.cmd files through cmd.exe, which re-parses the command line: an argument
+    like `a"&calc` would run a second command the reviewer approved as data. Refuse those."""
+    if os.name != "nt" or not exe.lower().endswith((".bat", ".cmd")):
+        return None
+    for value in [exe, *args]:
+        if _CMD_META & set(value):
+            return (f"refusing to start a batch file with the argument {value!r}: cmd.exe would interpret "
+                    "one of \" % & | < > ^ ! or a line break in it")
+    return None
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     """Run a command with policy enforcement."""
     policy = Policy.load(args.policy)
@@ -135,15 +150,24 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     params = _parse_params(args.param, args.param_json)
 
-    def tool_fn(argv: list[str], exe: str | None = None, **_params: Any) -> subprocess.CompletedProcess:
+    def tool_fn(argv: list[str], exe: str, **_params: Any) -> subprocess.CompletedProcess:
         # Runs the bound argv with argv[0] replaced by the bound program path: on Windows `which` finds
         # `npm` -> npm.cmd or a .cmd in the working directory, which CreateProcess cannot start by name.
-        return subprocess.run([exe, *argv[1:]] if exe else argv, capture_output=False)
+        return subprocess.run([exe, *argv[1:]], capture_output=False)
 
     # The command line, the working directory and the program argv[0] resolves to are bound into
     # the request: the same argv run from another directory or PATH is another command.
     exe = shutil.which(args.command[0])
-    bind = {"argv": list(args.command), "cwd": os.getcwd(), "exe": os.path.abspath(exe) if exe else None}
+    if not exe:
+        # Never let the OS do its own (unbound) lookup, and never queue a command that cannot start.
+        print(f"error: command not found: {args.command[0]}; command NOT run", file=sys.stderr)
+        return 2
+    exe = os.path.abspath(exe)
+    unsafe = _batch_file_problem(exe, args.command[1:])
+    if unsafe:
+        print(f"error: {unsafe}; command NOT run", file=sys.stderr)
+        return 2
+    bind = {"argv": list(args.command), "cwd": os.getcwd(), "exe": exe}
     try:
         result = gate.execute(tool_fn, args.action, params, approval_id=args.approval_id, bind=bind)
         return result.returncode
