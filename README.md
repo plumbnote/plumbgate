@@ -2,14 +2,16 @@
 
 ![PlumbGate — Gate an agent's next action](https://raw.githubusercontent.com/plumbnote/plumbgate/main/assets/logo.png)
 
-[![CI](https://github.com/plumbnote/plumbgate/actions/workflows/ci.yml/badge.svg)](https://github.com/plumbnote/plumbgate/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/plumbnote/plumbgate?style=flat-square&color=76E2AD)](https://github.com/plumbnote/plumbgate/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-76E2AD?style=flat-square)](https://github.com/plumbnote/plumbgate/blob/main/LICENSE) ![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-76E2AD?style=flat-square) ![Zero dependencies core](https://img.shields.io/badge/core-zero%20dependencies-76E2AD?style=flat-square)
+[![CI](https://github.com/plumbnote/plumbgate/actions/workflows/ci.yml/badge.svg)](https://github.com/plumbnote/plumbgate/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/plumbnote/plumbgate?style=flat-square&color=76E2AD)](https://github.com/plumbnote/plumbgate/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-76E2AD?style=flat-square)](https://github.com/plumbnote/plumbgate/blob/main/LICENSE) ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-76E2AD?style=flat-square) ![Zero dependencies core](https://img.shields.io/badge/core-zero%20dependencies-76E2AD?style=flat-square)
 
 **Deterministic policy and human approval for AI agent tool calls.** PlumbGate sits between an agent and its tools. Every call gets one of three decisions *before* anything runs: `allow`, `deny`, or `request_approval` (held until a person approves that exact call). For developers and ops teams who let agents touch refunds, deletes, emails or production systems.
+
+> **Version note.** This README documents the unreleased 1.2.0 on `main`. The one-line installers and the pip command below install the latest published release, **v1.1.1**, which does not have `demo`, `mcp-proxy`, `lint`, `audit verify`, `cancel`, parameter constraints or the fixes listed in the [CHANGELOG](https://github.com/plumbnote/plumbgate/blob/main/CHANGELOG.md) (its approval consumption is not atomic). To try what is documented here, install from `main` as shown under [Install](#install).
 
 - **Default-deny policies as JSON**: anything not listed is denied; rules can constrain parameters (type, range, allowed values, pattern).
 - **Approvals bound to one exact call**: an approval covers one SHA-256 fingerprint of `(action, params)`, works once, expires, and can be revoked. Concurrent use is safe: exactly one caller wins.
 - **Deterministic**: the decision depends only on the policy file, the action name and the parameter values. No model is consulted, and nothing an agent writes into a parameter can change the outcome.
-- **Tamper-evident audit log**: every decision, review and execution is appended to a hash-chained JSONL file; `plumbgate audit verify` detects edited, removed or reordered entries.
+- **Tamper-evident audit log**: every decision, review and execution is appended to a hash-chained JSONL file; `plumbgate audit verify` detects edited, removed or reordered entries within the file (not a rebuilt chain or a cut-off tail: keep the printed head hash somewhere else).
 - **Simulate before you enforce**: test files, batch replay of a real tool-call log, policy diff and lint. None of them run or record anything.
 - **Three ways to plug in**: a Python `Gate`, a `plumbgate run` command wrapper, and a stdio MCP proxy. Plus a native desktop app for policies, approvals and the audit trail.
 
@@ -27,13 +29,13 @@ irm https://raw.githubusercontent.com/plumbnote/plumbgate/main/install.ps1 | iex
 curl -fsSL https://raw.githubusercontent.com/plumbnote/plumbgate/main/install.sh | sh
 ```
 
-Both need Python 3.9+. They install the latest release into a private virtualenv (`%LOCALAPPDATA%\PlumbGate` or `~/.local/share/plumbgate`), put `plumbgate` and `plumbgate-gui` on your PATH, and on Windows add a Start Menu shortcut. Read the scripts first if you like: [install.ps1](https://github.com/plumbnote/plumbgate/blob/main/install.ps1), [install.sh](https://github.com/plumbnote/plumbgate/blob/main/install.sh). Set `PLUMBGATE_VERSION=v1.1.1` to pin a version. To uninstall, delete that folder (plus `~/.local/bin/plumbgate*` or the `%LOCALAPPDATA%\PlumbGate\bin` entry in your user PATH).
+Both need Python 3.9+. They install release **v1.1.1** (the default tag in the scripts; see the version note above) into a private virtualenv (`%LOCALAPPDATA%\PlumbGate` or `~/.local/share/plumbgate`), put `plumbgate` and `plumbgate-gui` on your PATH, and on Windows add a Start Menu shortcut. Read the scripts first if you like: [install.ps1](https://github.com/plumbnote/plumbgate/blob/main/install.ps1), [install.sh](https://github.com/plumbnote/plumbgate/blob/main/install.sh). Set `PLUMBGATE_VERSION=<tag>` to pick another release tag, or `PLUMBGATE_SOURCE=https://github.com/plumbnote/plumbgate/archive/refs/heads/main.zip` to install the current `main` (what this README documents). To uninstall, delete that folder (plus `~/.local/bin/plumbgate*` or the `%LOCALAPPDATA%\PlumbGate\bin` entry in your user PATH).
 
-Prefer pip? `pip install "plumbgate[gui] @ https://github.com/plumbnote/plumbgate/archive/refs/tags/v1.1.1.zip"`. A standalone Windows `.exe` is attached to each [release](https://github.com/plumbnote/plumbgate/releases).
+Prefer pip? `pip install "plumbgate[gui] @ https://github.com/plumbnote/plumbgate/archive/refs/tags/v1.1.1.zip"` installs v1.1.1; use `.../archive/refs/heads/main.zip` for `main`. A standalone Windows `.exe` of the desktop app is attached to each [release](https://github.com/plumbnote/plumbgate/releases); it does not include the `plumbgate` CLI (`run`, `mcp-proxy`, `approvals`), which needs the Python install.
 
 ## See it run
 
-One command, no install, no credentials, Python 3.8+ standard library only:
+One command, no install, no credentials, Python 3.9+ standard library only:
 
 ```sh
 python demo/run.py        # from a checkout; `plumbgate demo` once installed
@@ -165,14 +167,14 @@ PlumbGate needs no API keys or secrets. Everything is local files plus a few opt
 |---|---|---|
 | `PLUMBGATE_HOME` | `~/.plumbgate` | Data directory: policies, approval queue, audit log, settings |
 | `PLUMBNOTE_HOME` | `~/.plumbnote` | Read-only provider metadata and shared theme (see below) |
-| `PLUMBGATE_VERSION` | latest release tag | Installers: release tag to install |
+| `PLUMBGATE_VERSION` | `v1.1.1` | Installers: release tag to install |
 | `PLUMBGATE_SOURCE` | the tag's GitHub zip | Installers: any pip source (path, URL) to install instead |
 | `PLUMBGATE_INSTALL_DIR` | `%LOCALAPPDATA%\PlumbGate` / `~/.local/share/plumbgate` | Installers: where the private virtualenv goes |
 | `PLUMBGATE_BIN_DIR` | `~/.local/bin` | `install.sh`: where the commands are linked |
 
 ## Architecture
 
-- **Core (`plumbgate/*.py`, CLI, `demo/`)** — **Python 3.8+ standard library only**, zero GUI imports. Provides policy loading/validation/evaluation, the enforcement gate, a locked file-backed approval queue, a hash-chained audit log with verify/query/export, the MCP stdio proxy, heuristic risk hints for reviewers (display only; they never affect a decision), paths, and read-only provider metadata.
+- **Core (`plumbgate/*.py`, CLI, `demo/`)** — **Python 3.9+ standard library only**, zero GUI imports. Provides policy loading/validation/evaluation, the enforcement gate, a locked file-backed approval queue, a hash-chained audit log with verify/query/export, the MCP stdio proxy, heuristic risk hints for reviewers (display only; they never affect a decision), paths, and read-only provider metadata.
 - **Desktop GUI (`plumbgate/gui/`)** — Optional `PySide6-Essentials` extra (`pip install ".[gui]"`). Calls the exact same core Python APIs directly in-process.
 
 ### Project structure
@@ -207,31 +209,51 @@ PlumbGate can display configured provider **names, types, default models, and en
 
 ## CLI usage
 
-Core works with **Python 3.8+ standard library only** (no `pip install` required from a source checkout; use `python -m plumbgate`).
+Core works with **Python 3.9+ standard library only** (no `pip install` required from a source checkout; use `python -m plumbgate`).
 
-Enforcement:
+Enforcement. `--queue` and `--audit` default to `queue.json` and `audit.jsonl` in the data directory (`~/.plumbgate` or `$PLUMBGATE_HOME`), the same files the desktop app shows, so held calls appear in its Approval Queue page:
 
 ```sh
-# Run a command only if the policy permits it (exit: command's code, 3=held for approval, 4=denied, 2=bad input)
-plumbgate run --policy policies/support-refunds.json --queue queue.json --audit audit.jsonl read_order -- python -c "print('ok')"
+# Run a command only if the policy permits it (exit: command's code, 3=held for approval, 4=denied, 2=could not do it)
+plumbgate run --policy policies/support-refunds.json read_order --param order_id=A-1001 -- python -c "print('ok')"
 
-# A held call prints its request id. Review it, then re-run the identical call with the id:
-plumbgate approvals --queue queue.json --audit audit.jsonl list
-plumbgate approvals --queue queue.json --audit audit.jsonl approve <id> --reviewer alice --note "verified"
-plumbgate approvals --queue queue.json --audit audit.jsonl reject  <id> --reviewer bob
-plumbgate approvals --queue queue.json --audit audit.jsonl cancel  <id> --reviewer alice   # also revokes an unused approval
-plumbgate run --policy ... --queue queue.json --audit audit.jsonl --approval-id <id> refund_order --param amount=40 -- ./refund.sh
+# A held call prints its request id. Review it, then re-run the identical call (same params, same command) with the id:
+plumbgate run --policy policies/support-refunds.json refund_order --param order_id=A-1001 --param-json amount=40 -- ./refund.sh A-1001 40
+plumbgate approvals list
+plumbgate approvals approve <id> --reviewer alice --note "verified"
+plumbgate approvals reject  <id> --reviewer bob
+plumbgate approvals cancel  <id> --reviewer alice   # also revokes an unused approval
+plumbgate run --policy policies/support-refunds.json --approval-id <id> refund_order --param order_id=A-1001 --param-json amount=40 -- ./refund.sh A-1001 40
 
 # Audit log: verify the hash chain (exit 1 on any problem), export (jsonl, json, csv, md)
-plumbgate audit verify --audit audit.jsonl
-plumbgate audit export --audit audit.jsonl --format md
+plumbgate audit verify
+plumbgate audit export --format md
 ```
+
+Pass `--queue FILE --audit FILE` to use other files (`approvals` writes review events to the default audit log only when neither option is given).
+
+What `run` gates: the policy evaluates the action name and the `--param` values you declare. The command line after `--` is bound into the request as the parameter `argv`: the reviewer sees it in the queue, the approval fingerprint covers it, the audit log records it, and `run` executes exactly that `argv`. The working directory (`cwd`) and the absolute path of the program `argv[0]` resolves to on `PATH` (`exe`) are bound the same way. An approval for `refund_order amount=40 -- ./refund.sh A-1001 40` therefore cannot run another command line, from another directory or with another program first on `PATH`; any of those is refused with `fingerprint mismatch`. Not bound: the contents of the files the command runs or reads (an edited `refund.sh` still runs under the approval) and the environment variables it inherits. The policy itself does not look at `argv`, so for `allow` rules the command is whatever the caller passes: `run` only enforces anything when the agent cannot run commands except through it (for example a tool definition whose command is fixed). `argv`, `cwd` and `exe` are reserved, so `--param argv=...` (and the others) is refused. A program that is not found on `PATH` is refused before anything is queued (exit 2), so the OS never does its own lookup at launch. On Windows, a `.bat` / `.cmd` program is refused (exit 2) when any argument contains `"` `%` `&` `|` `<` `>` `^` `!` or a line break, because `cmd.exe` re-parses its command line and one approved argument such as `a"&del x` would run a second command.
+
+Parameter types: `--param k=v` is always the string `"v"` (`account=007` stays `"007"`). Use `--param-json k=<json>` for numbers, booleans, null, lists or objects: `--param-json amount=40`, `--param-json notify=true`.
+
+Exit codes, the same in every Plumb app:
+
+| Code | Meaning |
+|---|---|
+| 0 | Success. |
+| 1 | The check ran and found something (a broken handoff, a rejected or unconfirmed repair, a failed gate). |
+| 2 | Could not do it: wrong command line, or bad, missing, empty or corrupt input, an unknown app, or the operation or fetch failed. |
+| 3 | PlumbGate only: the call is held for approval. |
+| 4 | PlumbGate only: the call is denied. |
+| 130 | Interrupted (Ctrl+C). |
+
+Exit codes of `run` share one channel with the wrapped command: if the command itself exits 2, 3 or 4, a script cannot tell that apart from "bad input", "held" or "denied". Check stderr (`[ENFORCED] ...`) or the audit log when that matters.
 
 Simulation (nothing runs, nothing is queued or audited):
 
 ```sh
-plumbgate check --policy policies/support-refunds.json refund_order --param amount=40   # exit 0=allow, 3=request_approval, 4=deny
-plumbgate test policies/support-refunds.tests.json                   # policy regression tests, exit 1 on any failure
+plumbgate check --policy policies/support-refunds.json refund_order --param order_id=A-1001 --param-json amount=40   # exit 0=allow, 3=request_approval, 4=deny
+plumbgate test policies/support-refunds.tests.json                   # policy regression tests, exit 1 on any failure, 2 if the test file is bad
 plumbgate simulate --policy policies/support-refunds.json demo/calls.jsonl --fail-on deny   # replay a tool-call log
 plumbgate diff old-policy.json new-policy.json --calls demo/calls.jsonl   # rule changes + calls whose decision changes
 plumbgate lint policies/support-refunds.json                          # rules that can never fire (conflicts)
@@ -302,7 +324,9 @@ Every entry carries `prev` (the previous entry's hash) and `hash` (SHA-256 of th
 
 Query and export via the **Audit Trail** page, `plumbgate audit export`, or `AuditLog.query(...)` + `export_entries(...)` in `jsonl`, `json`, `csv` or `md`.
 
-> **Note**: Params are logged as given. Do not pass secrets (API keys, tokens, passwords) inside tool call parameters.
+**Sensitive parameters.** By default params are written to the audit log and the queue file as given. Name the ones that must never reach disk with `Gate(..., redact=["card_number", "email"])` or `--redact card_number` (repeatable) on `run` and `mcp-proxy`: their values are stored as `"[redacted]"` in every audit entry and queue entry, while the approval still binds to the real value (the fingerprint is computed before redaction) and the tool still receives it. A reviewer then approves without seeing that value. Redaction is by parameter name; a secret inside some other parameter is still written. With `run`, the whole command line is stored as the parameter `argv` in the queue and in every audit entry, so never put a secret on the wrapped command line (pass it through the environment or a file instead); `--redact argv` keeps it off disk but also hides the whole command from the reviewer. Two limits: the queue entry keeps the SHA-256 fingerprint of the full call, so a short or guessable redacted value (a PIN, a 6-digit code) can be recovered by trying candidates; and the text of an exception raised by the tool is written to the `executed` entry as is.
+
+**Retention.** Nothing is deleted automatically: `audit.jsonl` grows forever, and `queue.json` keeps closed (consumed, rejected, cancelled, expired) requests. To rotate the audit log, run `plumbgate audit verify`, record the printed head hash somewhere else, then move the file to your archive; the next write starts a new chain. The queue can be archived the same way when nothing is pending or approved. How long to keep these files is your decision (they can hold personal data from tool parameters).
 
 ## Agent integration
 
@@ -329,7 +353,7 @@ refund_order(order_id="A-1001", amount=40, approval_id=request_id)   # after app
 
 **Python: one dispatcher for any agent framework.** [`examples/agent_tool_loop.py`](https://github.com/plumbnote/plumbgate/blob/main/examples/agent_tool_loop.py) is a short runnable pattern: every tool call the model emits goes through `gate.execute(tool, name, arguments, approval_id=...)`, and holds and denials come back to the model as plain tool-result text.
 
-**Any language: wrap the command.** `plumbgate run ... <action> --param k=v -- <command>` runs the command only when the policy allows it (see CLI usage).
+**Any language: wrap the command.** `plumbgate run ... <action> --param k=v -- <command>` runs the command only when the policy allows it, and binds an approval to that exact command line (see [CLI usage](#cli-usage) for what is and is not gated).
 
 **MCP: put the proxy in front of a stdio MCP server.** In your MCP client configuration, replace the server command with the proxy followed by the original command:
 
@@ -338,16 +362,42 @@ refund_order(order_id="A-1001", amount=40, approval_id=request_id)   # after app
   "mcpServers": {
     "orders": {
       "command": "plumbgate",
-      "args": ["mcp-proxy", "--policy", "/path/policy.json", "--queue", "/path/queue.json", "--audit", "/path/audit.jsonl",
-               "--", "python", "/path/orders_mcp_server.py"]
+      "args": ["mcp-proxy", "--policy", "/path/policy.json", "--", "python", "/path/orders_mcp_server.py"]
     }
   }
 }
 ```
 
-Each `tools/call` is evaluated with the tool name as the action and `arguments` as the parameters. Allowed calls are forwarded; denied calls get an `isError` tool result and never reach the server; held calls get an `isError` result with the request id, and sending the identical call again after approval forwards it once. The server receives exactly the arguments the policy evaluated. The argument name `approval_id` is reserved by PlumbGate: a call that contains it is refused, so a server tool with a parameter of that name cannot be used through the proxy (approvals are matched by fingerprint and never travel in tool arguments). If the queue or audit log is unavailable the client gets an `isError` result and the proxy keeps running. Other MCP messages pass through. Messages that are not a single well-formed JSON-RPC object (bad JSON, duplicate keys, batches) are rejected, not forwarded.
+Each `tools/call` is evaluated with the tool name as the action and `arguments` as the parameters. Allowed calls are forwarded; denied calls get an `isError` tool result and never reach the server; held calls get an `isError` result with the request id, and sending the identical call again after approval forwards it once. The server receives exactly the arguments the policy evaluated. The argument name `approval_id` is reserved by PlumbGate: a call that contains it is refused, so a server tool with a parameter of that name cannot be used through the proxy (approvals are matched by fingerprint and never travel in tool arguments). If the queue or audit log is unavailable the client gets an `isError` result and the proxy keeps running.
+
+Default deny applies to every request method, not only `tools/call`. Passed through ungated: `initialize`, `ping`, `tools/list`, `resources/list`, `resources/templates/list`, `prompts/list`, notifications (`notifications/*` without an `id`), and responses to requests the server sent. Any other method sent without an `id` (for example a `tools/call` notification) is dropped: not forwarded, not queued for approval, recorded as `blocked`. Every other request (`resources/read`, `prompts/get`, `completion/complete`, `resources/subscribe`, `logging/setLevel`, anything newer) is evaluated with the **method name** as the action and its `params` as the parameters, so it is denied (JSON-RPC error) unless the policy has a rule for it, for example `{"action": "resources/read", "decision": "allow", "match": {"uri": "file:///srv/public/readme.md"}}`. `tools/list` is not filtered: the agent still sees tools the policy will refuse.
+
+Messages that are not a single well-formed JSON-RPC object (bad JSON, duplicate keys, batches) are rejected, not forwarded.
 
 Status of the MCP proxy: tested end to end as a real subprocess in front of a real child process speaking newline-delimited JSON-RPC (`tests/test_mcp_proxy.py`). It has **not** yet been verified against third-party MCP clients or servers, supports stdio transport only, and audits "forwarded to the server", not the server's own result.
+
+**PlumbBridge: put PlumbGate in front of an OpenAPI-backed MCP server.** [PlumbBridge](https://github.com/plumbnote/plumbbridge) serves selected OpenAPI operations as MCP tools and has no per-call approval of its own. Wrap its `serve` command with the proxy:
+
+```json
+{
+  "mcpServers": {
+    "warehouse": {
+      "command": "plumbgate",
+      "args": ["mcp-proxy", "--policy", "/path/warehouse-policy.json", "--",
+               "plumbbridge", "serve", "/path/to/openapi.json", "--base-url", "https://warehouse.example.com",
+               "--tool", "lookup_stock", "--tool", "reserve_stock"]
+    }
+  }
+}
+```
+
+```json
+{"name": "warehouse", "default": "deny", "rules": [
+  {"action": "lookup_stock", "decision": "allow"},
+  {"action": "reserve_stock", "decision": "request_approval", "reason": "reservations need review"}]}
+```
+
+Checked end to end with a scripted stdio client, `plumbbridge serve demo/fixture.json` and a local test API on 127.0.0.1: `tools/list` returned both tools, `lookup_stock` was forwarded and returned the API's answer, `reserve_stock` was held for approval, an unknown tool was denied, and every decision was written to the audit log. Not yet checked with a desktop MCP client. Held requests appear in the desktop app's Approval Queue because the queue path is the default one.
 
 **PlumbCheck.** There is no code-level integration. The two are complementary: [PlumbCheck](https://github.com/plumbnote/plumbcheck) tests in CI that an agent *asks* for the right tool calls; PlumbGate decides at runtime whether a call *runs*.
 
@@ -360,7 +410,7 @@ python -m venv .venv            # then activate it: .venv\Scripts\activate (Wind
 pip install -e ".[gui,dev]"     # core-only: pip install -e .
 ```
 
-Run core tests (Python 3.8+, stdlib only; includes the adversarial, race and MCP proxy suites):
+Run core tests (Python 3.9+, stdlib only; includes the adversarial, race and MCP proxy suites):
 
 ```sh
 python -m unittest discover -s tests -v
@@ -383,15 +433,17 @@ Build the standalone Windows desktop bundle (`dist/PlumbGate/PlumbGate.exe`) fro
 ## Status & limitations
 
 - **Trust boundary**: PlumbGate protects against what an *agent* can do through its tool calls. It does not protect against someone with write access to the policy, queue or audit files, or an agent that can call tools without going through the gate. Keep those files out of the agent's reach.
-- **Reviewer identity** is a name typed by the reviewer; there is no authentication or role model.
+- **Reviewer identity** is a name typed by the reviewer; there is no authentication or role model. Anyone who can run `plumbgate approvals approve` against the queue file, or edit it, can approve. That includes an agent with a shell running as the same OS user, which could then approve its own held call.
+- **Separating the agent from the approver** is therefore your deployment's job. A recipe that works with what PlumbGate has today: run the gate (the `mcp-proxy`, or the process that calls `Gate.execute`) and the reviewers' tools as a dedicated OS user (for example `plumbgate`), keep `$PLUMBGATE_HOME` (policy, `queue.json`, `audit.jsonl`) owned by that user and not writable by the agent's user, and give the agent only the proxy's stdio, not a shell as that user. Approvals signed with a reviewer key that the agent cannot read are not implemented.
+- **Policy reload**: `mcp-proxy` and `run` read the policy once when they start. After editing a policy (including in Policy Studio), restart the proxy; until then it enforces the old rules.
 - **Storage model**: `queue.json` and `audit.jsonl` are local files guarded by OS file locks (`msvcrt` / `flock`) with atomic replace. Safe for many threads and processes on one machine; not designed for network filesystems or multi-machine deployments.
 - **Crash semantics**: an approval is consumed before the tool runs, so a crash mid-call spends the approval (at most once). The audit log then shows `approval_consumed` with no `executed`.
 - **Audit integrity** is tamper-*evident*, not tamper-proof; see [Audit log](#audit-log).
 - **MCP proxy**: stdio only, not yet verified against third-party clients; see [Agent integration](#agent-integration).
 - **Regex `pattern` constraints** run with Python's `re`; write policies you trust, a pathological pattern can be slow.
 - **Windows executable signing**: `dist/PlumbGate/PlumbGate.exe` is unsigned, so SmartScreen may warn on first run.
-- **Python versions**: core, CLI and demo support **Python 3.8+** (CI: 3.8 to 3.12). The desktop GUI requires **Python 3.9+**.
-- **PyPI**: not published yet; install from the GitHub release as shown above.
+- **Python versions**: core, CLI, demo and desktop GUI need **Python 3.9+** (CI: core on 3.9 to 3.12 on Ubuntu, plus 3.12 on Windows and macOS).
+- **PyPI**: not published yet (the publish workflow waits for a trusted-publisher registration); install from GitHub as shown above.
 
 ## Roadmap
 

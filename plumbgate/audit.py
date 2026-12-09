@@ -53,6 +53,13 @@ CSV_COLUMNS = [
 EXPORT_FORMATS = ("jsonl", "json", "csv", "md")
 
 
+def csv_safe(value: Any) -> Any:
+    """Neutralise cells a spreadsheet would run as a formula (CWE-1236): prefix them with '."""
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
 def _md_cell(value: Any) -> str:
     if value is None:
         return ""
@@ -139,11 +146,8 @@ def export_entries(
     else:  # csv
         rows = []
         for e in entries:
-            row = {col: e.get(col, "") for col in CSV_COLUMNS}
-            if "params" in e:
-                row["params"] = json.dumps(e["params"], separators=(",", ":"))
-            else:
-                row["params"] = ""
+            row = {col: csv_safe(e.get(col, "")) for col in CSV_COLUMNS}
+            row["params"] = csv_safe(json.dumps(e["params"], separators=(",", ":"))) if "params" in e else ""
             rows.append(row)
         buf = StringIO()
         writer = csv.DictWriter(buf, fieldnames=CSV_COLUMNS + ["params"])

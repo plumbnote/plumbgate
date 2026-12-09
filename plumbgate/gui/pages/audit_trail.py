@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, time, timedelta
 from pathlib import Path
 
 from PySide6.QtCore import QDate, Qt, QTimer
@@ -49,7 +50,7 @@ _COLUMNS = (
     "reason",
 )
 _HEADERS = (
-    "Time",
+    "Time (UTC)",
     "Event",
     "Action",
     "Decision",
@@ -71,6 +72,13 @@ _EVENTS = (
     "executed",
 )
 _DECISIONS = ("All", "allow", "request_approval", "deny")
+
+
+def local_day_bounds(first, last):
+    """UTC-aware bounds covering the user's local calendar days ``first`` .. ``last`` inclusive."""
+    since = datetime.combine(first, time.min).astimezone()
+    until = datetime.combine(last + timedelta(days=1), time.min).astimezone() - timedelta(microseconds=1)
+    return since, until
 
 
 class AuditTrailPage(QWidget):
@@ -105,14 +113,17 @@ class AuditTrailPage(QWidget):
         self.search.setObjectName("auditSearch")
         self.search.setPlaceholderText("Search audit events")
         self.search.setToolTip("Search the audit log (Ctrl+F)")
+        self.search.setAccessibleName("Search audit events")
         self.event_filter = QComboBox()
         self.event_filter.setObjectName("eventFilter")
         self.event_filter.addItems(list(_EVENTS))
         self.event_filter.setToolTip("Filter by event name")
+        self.event_filter.setAccessibleName("Event filter")
         self.decision_filter = QComboBox()
         self.decision_filter.setObjectName("decisionFilter")
         self.decision_filter.addItems(list(_DECISIONS))
         self.decision_filter.setToolTip("Filter by decision")
+        self.decision_filter.setAccessibleName("Decision filter")
         self.filter_dates = QCheckBox("Date range")
         self.filter_dates.setObjectName("filterDates")
         self.filter_dates.setToolTip("Limit rows to the selected dates")
@@ -167,6 +178,8 @@ class AuditTrailPage(QWidget):
         header = self.table.horizontalHeader()
         header.setStretchLastSection(True)
         header.setSectionResizeMode(QHeaderView.ResizeToContents)
+        # Left-aligned: a centred title of the wide last column (Reason) sat off-screen, so it looked unlabelled.
+        header.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self.table.setTextElideMode(Qt.ElideNone)
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
         self.table.setSelectionMode(QTableWidget.SingleSelection)
@@ -220,8 +233,7 @@ class AuditTrailPage(QWidget):
         since = None
         until = None
         if self.filter_dates.isChecked():
-            since = self.date_from.date().toString("yyyy-MM-dd")
-            until = self.date_to.date().toString("yyyy-MM-dd") + "T23:59:59Z"
+            since, until = local_day_bounds(self.date_from.date().toPython(), self.date_to.date().toPython())
         try:
             entries = audit.query(
                 text=text,

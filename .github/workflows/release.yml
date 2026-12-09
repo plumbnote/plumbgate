@@ -78,5 +78,5 @@ jobs:
         run: |
           gh release create $env:TAG $env:ZIP "$env:ZIP.sha256" `
             --title "PlumbGate $env:TAG" `
-            --notes "Windows build of PlumbGate $env:TAG. Unsigned: verify the SHA-256 in the .sha256 file. See CHANGELOG.md for details." `
+            --notes "Windows build of the PlumbGate desktop app $env:TAG (GUI only; the plumbgate CLI needs the Python install). Unsigned: verify the SHA-256 in the .sha256 file. See CHANGELOG.md for details." `
             --verify-tag

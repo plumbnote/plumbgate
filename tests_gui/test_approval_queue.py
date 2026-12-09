@@ -103,3 +103,68 @@ def test_reviewer_is_remembered(ctx, qapp):
     page.findChild(QLineEdit, "reviewerName").setText("grace")
     again = _page(ctx)
     assert again.findChild(QLineEdit, "reviewerName").text() == "grace"
+
+
+def test_agent_text_is_shown_as_plain_text_never_rich_text(ctx, qapp):
+    # PG-06: HTML in a parameter must not be rendered in the reviewer's decision screen.
+    from PySide6.QtCore import Qt
+
+    from plumbgate.gui.widgets.risk_badge import RiskBadge
+
+    _submit(ctx, "<b>lookup</b>", {"scope": '<b style="color:red">APPROVED BY SECURITY</b>*'})
+    page = _page(ctx)
+    for name in ("detailAction", "riskReasons", "detailReviewer", "detailStatus", "banner"):
+        assert page.findChild(QLabel, name).textFormat() == Qt.PlainText, name
+    assert "APPROVED BY SECURITY" in page.findChild(QLabel, "riskReasons").text()
+    badge = page.findChild(RiskBadge, "detailRisk")
+    assert badge.textFormat() == Qt.PlainText
+    assert "&lt;b style=" in badge.toolTip()  # escaped, so the tooltip shows the markup literally
+
+
+def test_risk_cell_has_no_text_under_the_chip_but_keeps_an_accessible_level(ctx, qapp):
+    # PG-19 / PG-28
+    from PySide6.QtCore import Qt
+
+    _submit(ctx, "delete_order", {"order_id": "1"})
+    page = _page(ctx)
+    item = page.findChild(QTableWidget, "queueTable").item(0, 4)
+    assert item.text() == ""
+    assert item.data(Qt.AccessibleTextRole) in ("low", "medium", "high")
+    assert page.findChild(QLineEdit, "reviewerName").accessibleName() == "Reviewer name"
+
+
+def test_decided_request_leaves_no_other_row_highlighted(ctx, qapp):
+    # Approving under the Pending filter used to highlight the next request while the detail pane
+    # still showed the approved one.
+    first = _submit(ctx, "read_order", {"order_id": "1"})
+    _submit(ctx, "read_order", {"order_id": "2"})
+    page = _page(ctx)
+    table = page.findChild(QTableWidget, "queueTable")
+    table.selectRow(page._ids.index(first.id))
+    page.findChild(QLineEdit, "reviewerName").setText("ada")
+    page.findChild(QPushButton, "btnApprove").click()
+    qapp.processEvents()
+    assert page.findChild(QLineEdit, "detailId").text() == first.id
+    assert table.selectedItems() == []
+
+
+def test_disabled_decision_buttons_look_disabled(ctx, qapp):
+    from plumbgate.gui.theme import apply_theme
+
+    for mode in ("dark", "light"):
+        apply_theme(qapp, mode)
+        _submit(ctx, "read_order", {"order_id": str(len(mode))})
+        page = _page(ctx)
+        approve = page.findChild(QPushButton, "btnApprove")
+        reviewer = page.findChild(QLineEdit, "reviewerName")
+        reviewer.setText("ada")
+        qapp.processEvents()
+        assert approve.isEnabled()
+        enabled = approve.grab().toImage().pixelColor(4, approve.height() // 2)
+        reviewer.setText("")
+        qapp.processEvents()
+        assert not approve.isEnabled()
+        disabled = approve.grab().toImage().pixelColor(4, approve.height() // 2)
+        assert enabled != disabled, mode
+        page.close()
+    qapp.setStyleSheet("")

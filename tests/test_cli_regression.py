@@ -47,7 +47,8 @@ class TestCLIExitCodes(unittest.TestCase):
             0,
         )
         self.assertEqual(
-            run_cli(["check", "--policy", str(POLICY), "refund_order"])[0],
+            run_cli(["check", "--policy", str(POLICY), "refund_order", "--param", "order_id=A-1001",
+                     "--param-json", "amount=40"])[0],
             3,
         )
         self.assertEqual(
