@@ -9,7 +9,7 @@ Thanks for helping. PlumbGate is a small project; keep changes focused and teste
 - **Secrets never appear in the app.** Provider data is read-only metadata; keys and tokens are stripped on load and never displayed, logged, or stored.
 - **Policy alone decides.** No model output, heuristic or parameter text may change a decision. Risk badges are reviewer hints only.
 - **Fail closed.** If the policy, queue or audit log cannot be read or written, the tool does not run.
-- **CLI exit codes (0 allow, 3 request_approval, 4 deny, 2 bad input) must not change**, and `python demo/run.py` must exit 0.
+- **CLI exit codes (README, "Exit codes": 0 allow, 1 deny, 4 request_approval, 2 bad input, 3 runtime error, 130 interrupted) must not change**, and `python demo/run.py` must exit 0.
 - **Security-relevant changes need an adversarial test** in `tests/test_adversarial.py` that fails without the change.
 - Native desktop only: no web UI, no local server.
 

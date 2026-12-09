@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import sys
+import traceback
 from typing import Any
 
 from . import __version__, paths
@@ -45,6 +46,23 @@ def _parse_params(param_list: list[str], json_list: list[str] = ()) -> dict[str,
     return params
 
 
+# Exit codes (README, "Exit codes"): the suite table plus one PlumbGate code, HELD.
+EXIT_OK = 0
+EXIT_DENIED = 1  # the result is negative: denied, a failed test, a lint warning, a broken chain, a diff
+EXIT_USAGE = 2  # bad flags, bad policy / test / queue file, unknown request id
+EXIT_RUNTIME = 3  # I/O failure, busy queue, a program that cannot be started, an internal error
+EXIT_HELD = 4  # PlumbGate only: held for human approval; approve it, then re-run with --approval-id
+EXIT_INTERRUPTED = 130
+
+
+def _error_code(e: BaseException) -> int:
+    """2 for something the user can fix in the input, 3 for the environment."""
+    cause = e.__cause__ if isinstance(e, ApprovalError) and e.__cause__ else e
+    if isinstance(cause, (FileNotFoundError, IsADirectoryError, NotADirectoryError)):
+        return EXIT_USAGE  # a path the user gave does not exist
+    return EXIT_RUNTIME if isinstance(cause, OSError) else EXIT_USAGE  # OSError includes LockTimeout
+
+
 SIMULATION_NOTE = "[SIMULATION] policy evaluated only: no tool was run, nothing was queued or audited"
 
 
@@ -60,11 +78,8 @@ def cmd_check(args: argparse.Namespace) -> int:
     print(f"{args.action:<16} {decision.decision}  ({decision.reason})")
     _simulation_note()
     if decision.decision == "allow":
-        return 0
-    elif decision.decision == "request_approval":
-        return 3
-    else:
-        return 4
+        return EXIT_OK
+    return EXIT_HELD if decision.decision == "request_approval" else EXIT_DENIED
 
 
 def cmd_test(args: argparse.Namespace) -> int:
@@ -121,7 +136,7 @@ def cmd_approvals(args: argparse.Namespace) -> int:
         request = review(args.id, args.reviewer, args.note, audit=AuditLog(audit_file) if audit_file else None)
     except (ApprovalError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
-        return 2
+        return _error_code(e)
     print(f"{request.status} {args.id}")
     return 0
 
@@ -161,28 +176,29 @@ def cmd_run(args: argparse.Namespace) -> int:
     if not exe:
         # Never let the OS do its own (unbound) lookup, and never queue a command that cannot start.
         print(f"error: command not found: {args.command[0]}; command NOT run", file=sys.stderr)
-        return 2
+        return EXIT_RUNTIME
     exe = os.path.abspath(exe)
     unsafe = _batch_file_problem(exe, args.command[1:])
     if unsafe:
         print(f"error: {unsafe}; command NOT run", file=sys.stderr)
-        return 2
+        return EXIT_USAGE
     bind = {"argv": list(args.command), "cwd": os.getcwd(), "exe": exe}
     try:
         result = gate.execute(tool_fn, args.action, params, approval_id=args.approval_id, bind=bind)
-        return result.returncode
     except ApprovalRequired as e:
         print(e.request_id)
         print(f"[ENFORCED] {args.action}: held for approval; command NOT run. "
               f"Approve it, then re-run with --approval-id {e.request_id}", file=sys.stderr)
-        return 3
+        return EXIT_HELD
     except Denied as e:
         cause = f" ({e.__cause__})" if e.__cause__ else ""
         print(f"[ENFORCED] {e}{cause}; command NOT run", file=sys.stderr)
-        return 4
-    except Exception as e:
+        return EXIT_DENIED
+    except OSError as e:  # the program could not be started, or the queue / audit log failed
         print(f"error: {e}", file=sys.stderr)
-        return 2
+        return EXIT_RUNTIME
+    # The command ran: pass its own code through. A signal death (negative on POSIX) becomes 128+N.
+    return 128 - result.returncode if result.returncode < 0 else result.returncode
 
 
 def cmd_audit_verify(args: argparse.Namespace) -> int:
@@ -207,7 +223,11 @@ def cmd_mcp_proxy(args: argparse.Namespace) -> int:
 
     gate = Gate(Policy.load(args.policy), ApprovalQueue(args.queue), AuditLog(args.audit), redact=args.redact)
     print(f"plumbgate mcp-proxy: policy {args.policy}, queue {args.queue}, audit {args.audit}", file=sys.stderr)
-    return run_proxy(gate, args.command)
+    try:
+        return run_proxy(gate, args.command)
+    except OSError as e:  # the server command could not be started
+        print(f"error: cannot start the MCP server: {e}", file=sys.stderr)
+        return EXIT_RUNTIME
 
 
 def cmd_audit(args: argparse.Namespace) -> int:
@@ -262,13 +282,15 @@ def main(argv: list[str] | None = None) -> int:
         description="PlumbGate: deterministic policy and human approval for agent tool calls.",
         epilog="ENFORCEMENT (runs or blocks something real): run, mcp-proxy, approvals. "
                "SIMULATION (evaluates only, no side effects): check, test, simulate, diff, lint. "
-               "EXIT CODES (shared by all Plumb apps): 0 success; 1 the check ran and found something "
-               "(lint warnings, failed tests, broken audit chain, a diff); 2 could not do it (bad input or "
-               "policy, test-file error, approval error, run failed); 3 held for approval; 4 denied; "
-               "130 interrupted. `run` returns the wrapped command's own code when it ran. "
-               "Try it: plumbgate demo",
+               "EXIT CODES: 0 success; 1 denied, or a check found something (lint warnings, failed tests, "
+               "broken audit chain, a diff, a simulate --fail-on hit); 2 usage or input error (bad flags, "
+               "bad policy / test / queue file, unknown request); 3 runtime error (I/O, busy queue, program "
+               "cannot start, internal error); 4 held for approval (PlumbGate only); 130 interrupted. "
+               "`run` returns the wrapped command's own code when it ran. "
+               "Set PLUMB_DEBUG=1 or pass --debug for tracebacks. Try it: plumbgate demo",
     )
     parser.add_argument("--version", action="version", version=f"plumbgate {__version__}")
+    parser.add_argument("--debug", action="store_true", help="Show tracebacks for errors (or set PLUMB_DEBUG=1)")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     # check
@@ -370,6 +392,9 @@ def main(argv: list[str] | None = None) -> int:
     p_diff.set_defaults(func=cmd_diff)
 
     argv = list(sys.argv[1:] if argv is None else argv)
+    debug = os.environ.get("PLUMB_DEBUG") == "1"
+    if argv[:1] == ["--debug"]:  # the only global option that can precede `run -- COMMAND`
+        debug, argv = True, argv[1:]
     # `run` takes the external command after a literal `--`; split it off before argparse
     # so that --param options placed before `--` are never swallowed into the command.
     command: list[str] = []
@@ -384,12 +409,23 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command in ("run", "mcp-proxy"):
         args.command = command
+    debug = debug or args.debug
     try:
         return args.func(args)
-    except (PolicyError, ApprovalError, json.JSONDecodeError, ValueError, OSError) as e:
+    except KeyboardInterrupt:
+        print("interrupted", file=sys.stderr)
+        return EXIT_INTERRUPTED
+    except (PolicyError, ApprovalError, ValueError, OSError) as e:
         # Nothing ran: a broken policy / queue / input file never falls back to "allow".
+        if debug:
+            traceback.print_exc()
         print(f"error: {e}", file=sys.stderr)
-        return 2
+        return _error_code(e)
+    except Exception as e:  # a bug: one line by default, the traceback on request
+        if debug:
+            traceback.print_exc()
+        print(f"error: internal error: {type(e).__name__}: {e} (set PLUMB_DEBUG=1 for a traceback)", file=sys.stderr)
+        return EXIT_RUNTIME
 
 
 if __name__ == "__main__":
