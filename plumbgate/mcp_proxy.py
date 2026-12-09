@@ -71,7 +71,7 @@ def handle_line(gate: Gate, line: bytes, forward: Callable[[bytes], None]) -> di
         msg = json.loads(line.decode("utf-8"), object_pairs_hook=_no_duplicate_keys)
         if not isinstance(msg, dict):
             raise ValueError("not a single JSON-RPC object")
-    except ValueError as e:
+    except (ValueError, RecursionError) as e:  # RecursionError: nesting too deep to parse
         return {"jsonrpc": "2.0", "id": None,
                 "error": {"code": -32600, "message": f"PlumbGate: message rejected, not forwarded ({e})"}}
 
@@ -178,9 +178,14 @@ def run_proxy(
         for line in stdin:
             if not line.strip():
                 continue
-            reply = handle_line(gate, line, to_server)
-            if reply is not None:
-                to_client(json.dumps(reply, separators=(",", ":")).encode("utf-8") + b"\n")
+            try:
+                reply = handle_line(gate, line, to_server)
+                data = None if reply is None else json.dumps(reply, separators=(",", ":"))
+            except RecursionError:  # nested too deep to re-serialize: never forwarded, proxy keeps running
+                data = json.dumps({"jsonrpc": "2.0", "id": None, "error": {
+                    "code": -32600, "message": "PlumbGate: message rejected, not forwarded (nested too deep)"}})
+            if data is not None:
+                to_client(data.encode("utf-8") + b"\n")
     except OSError:
         pass  # the server exited (BrokenPipeError, or EINVAL on Windows)
     finally:

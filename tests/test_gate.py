@@ -259,6 +259,17 @@ class TestGate(unittest.TestCase):
             gate.execute(lambda **kw: ran.append(kw), "read_order", {})
         self.assertEqual(ran, [])
 
+    def test_deeply_nested_params_are_denied_before_anything_is_queued(self):
+        deep: list = []
+        for _ in range(150):
+            deep = [deep]
+        ran = []
+        for action in ("read_order", "refund_order"):
+            with self.assertRaises(Denied) as ctx:
+                self.gate.execute(lambda **kw: ran.append(kw), action, {"x": deep})
+            self.assertIn("nested deeper", str(ctx.exception))
+        self.assertEqual((ran, self.queue.list()), ([], []))
+
     def test_approval_id_in_params_is_refused_not_consumed(self):
         # PG-31: a model-supplied approval_id never reaches the approval channel.
         req = self.queue.submit("refund_order", {"order_id": "123"}, "test")

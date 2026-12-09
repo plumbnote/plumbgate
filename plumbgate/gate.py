@@ -137,6 +137,9 @@ class Gate:
                   file=sys.stderr)
 
 
+MAX_PARAM_DEPTH = 100
+
+
 def _malformed(action: Any, params: Any) -> str | None:
     """Reject calls that cannot be evaluated, fingerprinted and audited unambiguously."""
     if not isinstance(action, str) or not action:
@@ -145,6 +148,16 @@ def _malformed(action: Any, params: Any) -> str | None:
         return "params must be an object"
     if not all(isinstance(k, str) for k in params):
         return "parameter names must be strings"
+    # Checked without recursion: deeper data makes json/hashing raise RecursionError mid-call.
+    stack = [(params, 1)]
+    while stack:
+        value, depth = stack.pop()
+        if depth > MAX_PARAM_DEPTH:
+            return f"params are nested deeper than {MAX_PARAM_DEPTH} levels"
+        if isinstance(value, dict):
+            stack.extend((v, depth + 1) for v in value.values())
+        elif isinstance(value, (list, tuple)):
+            stack.extend((v, depth + 1) for v in value)
     try:
         json.dumps(params, allow_nan=False)
     except (TypeError, ValueError) as e:

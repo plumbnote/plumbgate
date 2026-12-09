@@ -159,6 +159,23 @@ class TestMcpProxy(unittest.TestCase):
             self.assertTrue(replies[id_]["result"]["isError"])
         self.assertEqual(self.server_calls(), [])
 
+    def test_deeply_nested_messages_are_refused_and_the_proxy_keeps_running(self):
+        # Used to raise RecursionError out of the read loop: the proxy (and the server) died.
+        def nested(n):
+            return "[" * n + "]" * n
+        replies = self.proxy([
+            '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_order","arguments":{"x":'
+            + nested(100000) + "}}}",
+            '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"refund_order","arguments":{"x":'
+            + nested(950) + "}}}",
+            call(4, "read_order", {"order_id": "A-1"}),
+        ])
+        self.assertIn("rejected", replies[None]["error"]["message"])
+        self.assertIn("nested deeper", replies[2]["result"]["content"][0]["text"])
+        self.assertEqual(replies[4]["result"]["content"][0]["text"], "server ran read_order")
+        self.assertEqual(self.server_calls(), [{"arguments": {"order_id": "A-1"}, "name": "read_order"}])
+        self.assertEqual(ApprovalQueue(self.work / "queue.json").list(), [])
+
     def test_approval_id_argument_is_never_forwarded_unevaluated(self):
         replies = self.proxy([
             call(1, "transfer", {"to": "acct-1", "approval_id": "x; DROP TABLE"}),

@@ -74,7 +74,7 @@ def _canonical_fingerprint(action: str, params: dict[str, Any]) -> str:
         canonical = json.dumps(
             {"action": action, "params": params}, sort_keys=True, separators=(",", ":"), allow_nan=False
         )
-    except (TypeError, ValueError) as e:
+    except (TypeError, ValueError, RecursionError) as e:
         raise ApprovalError(f"action/params are not valid JSON data: {e}") from e
     return sha256(canonical.encode("utf-8")).hexdigest()
 
