@@ -70,12 +70,39 @@ def _simulation_note() -> None:
     print(SIMULATION_NOTE, file=sys.stderr)
 
 
+def _load_policy(path: str) -> Policy:
+    """Policy.load with a message that names the file when it is not JSON."""
+    try:
+        return Policy.load(path)
+    except ValueError as e:  # JSONDecodeError, UnicodeDecodeError
+        raise PolicyError(f"{path}: not valid JSON ({e})") from e
+
+
+def _type_hint(decision: Any, string_params: list[str]) -> None:
+    """A --param value is always a string; say how to pass a number or boolean when that is why it failed."""
+    if decision.decision != "deny" or not decision.reason.startswith("invalid parameters"):
+        return
+    for item in string_params:
+        name = item.split("=", 1)[0]
+        if f"parameter '{name}' must be" in decision.reason and "string" not in decision.reason:
+            print(f"hint: --param {name}=... is always a string; use --param-json {item} for a number, "
+                  "boolean or list", file=sys.stderr)
+
+
 def cmd_check(args: argparse.Namespace) -> int:
     """Check an action against a policy."""
-    policy = Policy.load(args.policy)
+    policy = _load_policy(args.policy)
     params = _parse_params(args.param, args.param_json)
-    decision = policy.evaluate(args.action, params)
+    decision, trace, warnings = policy.explain(args.action, params)
     print(f"{args.action:<16} {decision.decision}  ({decision.reason})")
+    if args.explain:
+        print(f"policy {policy.name}: {sum(r['action'] == args.action for r in policy.rules)} "
+              f"rule(s) for '{args.action}', first match wins")
+        for line in trace:
+            print(f"  {line}")
+        for warning in warnings:
+            print(f"warning: {warning}")
+    _type_hint(decision, args.param)
     _simulation_note()
     if decision.decision == "allow":
         return EXIT_OK
@@ -106,7 +133,7 @@ def cmd_test(args: argparse.Namespace) -> int:
 
 def cmd_lint(args: argparse.Namespace) -> int:
     """Report unreachable / conflicting rules. Exit 1 if any."""
-    warnings = Policy.load(args.policy).lint()
+    warnings = _load_policy(args.policy).lint()
     for warning in warnings:
         print(warning)
     if not warnings:
@@ -158,7 +185,7 @@ def _batch_file_problem(exe: str, args: list[str]) -> str | None:
 
 def cmd_run(args: argparse.Namespace) -> int:
     """Run a command with policy enforcement."""
-    policy = Policy.load(args.policy)
+    policy = _load_policy(args.policy)
     queue = ApprovalQueue(args.queue)
     audit = AuditLog(args.audit)
     gate = Gate(policy, queue, audit, redact=args.redact)
@@ -193,6 +220,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     except Denied as e:
         cause = f" ({e.__cause__})" if e.__cause__ else ""
         print(f"[ENFORCED] {e}{cause}; command NOT run", file=sys.stderr)
+        _type_hint(e.decision, args.param)
         return EXIT_DENIED
     except OSError as e:  # the program could not be started, or the queue / audit log failed
         print(f"error: {e}", file=sys.stderr)
@@ -221,7 +249,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
 def cmd_mcp_proxy(args: argparse.Namespace) -> int:
     from .mcp_proxy import run_proxy
 
-    gate = Gate(Policy.load(args.policy), ApprovalQueue(args.queue), AuditLog(args.audit), redact=args.redact)
+    gate = Gate(_load_policy(args.policy), ApprovalQueue(args.queue), AuditLog(args.audit), redact=args.redact)
     print(f"plumbgate mcp-proxy: policy {args.policy}, queue {args.queue}, audit {args.audit}", file=sys.stderr)
     try:
         return run_proxy(gate, args.command)
@@ -241,7 +269,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
 
 def cmd_simulate(args: argparse.Namespace) -> int:
     """Replay a JSONL tool-call log against a policy. Nothing is executed or audited."""
-    policy = Policy.load(args.policy)
+    policy = _load_policy(args.policy)
     calls, skipped = load_tool_calls(args.calls)
     result = simulate_batch(policy, calls, skipped)
     print(f"{'action':<24} {'allow':>7} {'approval':>9} {'deny':>6}")
@@ -262,7 +290,7 @@ def cmd_simulate(args: argparse.Namespace) -> int:
 def cmd_diff(args: argparse.Namespace) -> int:
     """Show how NEW differs from OLD; exit 1 if anything differs (like diff)."""
     calls = load_tool_calls(args.calls)[0] if args.calls else None
-    result = diff_policies(Policy.load(args.old), Policy.load(args.new), calls)
+    result = diff_policies(_load_policy(args.old), _load_policy(args.new), calls)
     print(format_diff(result))
     _simulation_note()
     return 1 if result.changed else 0
@@ -280,14 +308,27 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="plumbgate",
         description="PlumbGate: deterministic policy and human approval for agent tool calls.",
-        epilog="ENFORCEMENT (runs or blocks something real): run, mcp-proxy, approvals. "
-               "SIMULATION (evaluates only, no side effects): check, test, simulate, diff, lint. "
-               "EXIT CODES: 0 success; 1 denied, or a check found something (lint warnings, failed tests, "
-               "broken audit chain, a diff, a simulate --fail-on hit); 2 usage or input error (bad flags, "
-               "bad policy / test / queue file, unknown request); 3 runtime error (I/O, busy queue, program "
-               "cannot start, internal error); 4 held for approval (PlumbGate only); 130 interrupted. "
-               "`run` returns the wrapped command's own code when it ran. "
-               "Set PLUMB_DEBUG=1 or pass --debug for tracebacks. Try it: plumbgate demo",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""commands:
+  enforcement (runs or blocks something real): run, mcp-proxy, approvals
+  simulation (evaluates only, no side effects): check, test, simulate, diff, lint
+
+examples:
+  plumbgate demo                                        try it, no setup
+  plumbgate check --policy pol.json refund_order --param-json amount=40 --explain
+  plumbgate run --policy pol.json refund_order --param-json amount=40 -- ./refund.sh 40
+  plumbgate approvals list --status pending
+  plumbgate approvals approve <id> --reviewer alice
+
+exit codes:
+  0 success; 1 denied, or a check found something (lint warnings, failed tests,
+  broken audit chain, a diff, a simulate --fail-on hit); 2 usage or input error
+  (bad flags, bad policy / test / queue file, unknown request); 3 runtime error
+  (I/O, busy queue, program cannot start, internal error); 4 held for approval
+  (PlumbGate only); 130 interrupted. `run` returns the wrapped command's own
+  code when it ran.
+
+Set PLUMB_DEBUG=1 or pass --debug for tracebacks.""",
     )
     parser.add_argument("--version", action="version", version=f"plumbgate {__version__}")
     parser.add_argument("--debug", action="store_true", help="Show tracebacks for errors (or set PLUMB_DEBUG=1)")
@@ -300,6 +341,8 @@ def main(argv: list[str] | None = None) -> int:
     p_check.add_argument("--param", action="append", default=[], help="String parameter k=v, never type-converted (repeatable)")
     p_check.add_argument("--param-json", action="append", default=[], metavar="K=JSON",
                        help="Typed parameter, value parsed as JSON: amount=40, ok=true, ids='[1,2]' (repeatable)")
+    p_check.add_argument("--explain", action="store_true",
+                         help="Show which rule decides and why, and warn when an allow rule is unconstrained")
     p_check.set_defaults(func=cmd_check)
 
     # test
@@ -419,7 +462,10 @@ def main(argv: list[str] | None = None) -> int:
         # Nothing ran: a broken policy / queue / input file never falls back to "allow".
         if debug:
             traceback.print_exc()
-        print(f"error: {e}", file=sys.stderr)
+        if isinstance(e, FileNotFoundError) and e.filename:
+            print(f"error: file not found: {e.filename}", file=sys.stderr)
+        else:
+            print(f"error: {e}", file=sys.stderr)
         return _error_code(e)
     except Exception as e:  # a bug: one line by default, the traceback on request
         if debug:

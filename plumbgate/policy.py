@@ -433,6 +433,41 @@ class Policy:
             rule_index=None,
         )
 
+    def explain(self, action: str, params: dict[str, Any] | None = None) -> tuple[Decision, list[str], list[str]]:
+        """Evaluate a call and say why: (decision, one line per rule considered, warnings).
+
+        The decision is exactly ``evaluate``'s; the trace only describes it. Nothing is run or recorded.
+        """
+        decision = self.evaluate(action, params)
+        params = params if isinstance(params, dict) else {}
+        trace: list[str] = []
+        for idx, rule in enumerate(self.rules):
+            if rule["action"] != action:
+                continue
+            if idx == decision.rule_index:
+                why = f" ({decision.reason})" if decision.reason else ""
+                if decision.decision != rule["decision"]:  # selected, but the call breaks its params schema
+                    why = f" instead of {rule['decision']}: the call breaks its 'params' schema{why}"
+                trace.append(f"rule {idx}: selected -> {decision.decision}{why}")
+                break
+            match = rule.get("match") or {}
+            missed = [f"{k}={v!r} (call has {params.get(k)!r})" for k, v in match.items() if not _same(params.get(k), v)]
+            trace.append(f"rule {idx}: skipped, match does not fit: {', '.join(missed)}")
+        if decision.rule_index is None:
+            trace.append("no rule selected: default deny")
+
+        warnings: list[str] = []
+        if decision.decision == ALLOW and decision.rule_index is not None:
+            rule = self.rules[decision.rule_index]
+            if rule.get("params") is None:
+                checked = sorted(rule.get("match") or {})
+                scope = (f"only {', '.join(checked)} {'is' if len(checked) == 1 else 'are'} checked, any other "
+                         "parameters are allowed") if checked else "any parameters and values are allowed"
+                warnings.append(f"rule {decision.rule_index} allows '{action}' without a 'params' schema: {scope}")
+            warnings.append("under `plumbgate run` the policy does not look at the command after --: "
+                            "this allow runs whatever command the caller passes")
+        return decision, trace, warnings
+
     def lint(self) -> list[str]:
         """Warn about rules that can never fire because an earlier rule always wins."""
         warnings: list[str] = []

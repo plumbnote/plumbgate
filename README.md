@@ -265,6 +265,8 @@ plumbgate diff old-policy.json new-policy.json --calls demo/calls.jsonl   # rule
 plumbgate lint policies/support-refunds.json                          # rules that can never fire (conflicts)
 ```
 
+Add `--explain` to `check` to see which rule decides and why each earlier rule for that action was skipped. It also warns when the deciding `allow` rule has no `params` schema (any parameters pass), and reminds you that under `run` an `allow` rule runs whatever command is passed after `--`. The decision and exit code do not change. When a `--param` string fails a number or boolean type check, `check` and `run` print a hint to use `--param-json`.
+
 ## Policy format
 
 ```json
