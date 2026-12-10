@@ -81,19 +81,35 @@ def _type_hint(decision: Any, string_params: list[str]) -> None:
                   "boolean or list", file=sys.stderr)
 
 
+def check_lines(policy: Any, action: str, params: dict[str, Any], explain: bool) -> tuple[Any, list[str]]:
+    """The decision for one call and the lines `check` prints (also the MCP `check_call` tool's text)."""
+    decision, trace, warnings = policy.explain(action, params)
+    lines = [f"{action:<16} {decision.decision}  ({decision.reason})"]
+    if explain:
+        lines.append(f"policy {policy.name}: {sum(r['action'] == action for r in policy.rules)} "
+                     f"rule(s) for '{action}', first match wins")
+        lines += [f"  {line}" for line in trace] + [f"warning: {warning}" for warning in warnings]
+    return decision, lines
+
+
+def request_line(r: Any) -> str:
+    return (f"{r.id}  {r.status:<10}  {r.action}  {r.params}  "
+            f"policy={r.policy or '-'}  reason={r.reason or '-'}  expires_at={r.expires_at or '-'}")
+
+
+def verify_lines(result: Any) -> list[str]:
+    return [f"PROBLEM  {problem}" for problem in result.problems] + [
+        f"{result.entries} entries, {result.chained} chained, {result.legacy} without hash (unverifiable)",
+        f"head {result.head}",
+        "audit log OK: hash chain intact" if result.ok else "audit log FAILED verification",
+    ]
+
+
 def cmd_check(args: argparse.Namespace) -> int:
     """Check an action against a policy."""
-    policy = load_named(args.policy)
-    params = _parse_params(args.param, args.param_json)
-    decision, trace, warnings = policy.explain(args.action, params)
-    print(f"{args.action:<16} {decision.decision}  ({decision.reason})")
-    if args.explain:
-        print(f"policy {policy.name}: {sum(r['action'] == args.action for r in policy.rules)} "
-              f"rule(s) for '{args.action}', first match wins")
-        for line in trace:
-            print(f"  {line}")
-        for warning in warnings:
-            print(f"warning: {warning}")
+    decision, lines = check_lines(load_named(args.policy), args.action,
+                                  _parse_params(args.param, args.param_json), args.explain)
+    print("\n".join(lines))
     _type_hint(decision, args.param)
     _simulation_note()
     if decision.decision == "allow":
@@ -140,10 +156,7 @@ def cmd_approvals(args: argparse.Namespace) -> int:
             print("no requests")
             return 0
         for r in requests:
-            print(
-                f"{r.id}  {r.status:<10}  {r.action}  {r.params}  "
-                f"policy={r.policy or '-'}  reason={r.reason or '-'}  expires_at={r.expires_at or '-'}"
-            )
+            print(request_line(r))
         return 0
 
     review = getattr(queue, args.approvals_cmd)  # approve | reject | cancel
@@ -220,11 +233,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 def cmd_audit_verify(args: argparse.Namespace) -> int:
     """Verify the audit log hash chain. Exit 1 on any problem."""
     result = AuditLog(args.audit).verify(allow_legacy=args.allow_legacy)
-    for problem in result.problems:
-        print(f"PROBLEM  {problem}")
-    print(f"{result.entries} entries, {result.chained} chained, {result.legacy} without hash (unverifiable)")
-    print(f"head {result.head}")
-    print("audit log OK: hash chain intact" if result.ok else "audit log FAILED verification")
+    print("\n".join(verify_lines(result)))
     return EXIT_OK if result.ok else EXIT_DENIED
 
 
@@ -244,6 +253,24 @@ def cmd_mcp_proxy(args: argparse.Namespace) -> int:
     except OSError as e:  # the server command could not be started
         print(f"error: cannot start the MCP server: {e}", file=sys.stderr)
         return EXIT_RUNTIME
+
+
+def cmd_mcp(args: argparse.Namespace) -> int:
+    from . import mcp_setup
+    from .mcp_server import run_server
+
+    if args.mcp_cmd == "setup":
+        return mcp_setup.setup(args.client, args.print_only)
+    return run_server()
+
+
+def cmd_skill(args: argparse.Namespace) -> int:
+    from . import mcp_setup
+
+    if args.skill_cmd == "path":
+        print(mcp_setup.SKILL)
+        return EXIT_OK
+    return mcp_setup.skill_install()
 
 
 def cmd_audit(args: argparse.Namespace) -> int:
@@ -311,6 +338,7 @@ def main(argv: list[str] | None = None) -> int:
         epilog="""commands:
   enforcement (runs or blocks something real): run, mcp-proxy, approvals
   simulation (evaluates only, no side effects): check, test, simulate, diff, lint
+  agents: mcp (read-only MCP server), mcp setup, skill install
 
 examples:
   plumbgate demo                                        try it, no setup
@@ -318,6 +346,7 @@ examples:
   plumbgate run --policy pol.json refund_order --param-json amount=40 -- ./refund.sh 40
   plumbgate approvals list --status pending
   plumbgate approvals approve <id> --reviewer alice
+  plumbgate mcp setup --client claude-desktop          use it from Claude, Cursor, VS Code, CLIs
 
 exit codes:
   0 success; 1 denied, or a check found something (lint warnings, failed tests,
@@ -361,6 +390,23 @@ Set PLUMB_DEBUG=1 or pass --debug for tracebacks.""",
     p_mcp.add_argument("--policy", required=True, help="Policy file path")
     _data_args(p_mcp)
     p_mcp.set_defaults(func=cmd_mcp_proxy)
+
+    from .mcp_setup import CLIENTS
+
+    p_srv = subparsers.add_parser(
+        "mcp", help="Run PlumbGate's own read-only MCP server on stdio (check_call, list_pending_approvals, "
+                    "verify_audit); `mcp setup` connects a client")
+    p_srv.set_defaults(func=cmd_mcp, mcp_cmd=None)
+    p_setup = p_srv.add_subparsers(dest="mcp_cmd").add_parser(
+        "setup", help="Connect an MCP client (no --client: show what each client needs, change nothing)")
+    p_setup.add_argument("--client", choices=CLIENTS, help="Client to set up")
+    p_setup.add_argument("--print", dest="print_only", action="store_true", help="Print the config, write nothing")
+    p_setup.set_defaults(func=cmd_mcp)
+
+    p_skill = subparsers.add_parser("skill", help="The Claude skill: install it for Claude Code, or print its path")
+    skill_sub = p_skill.add_subparsers(dest="skill_cmd", required=True)
+    skill_sub.add_parser("install", help="Copy SKILL.md to ~/.claude/skills/plumbgate/").set_defaults(func=cmd_skill)
+    skill_sub.add_parser("path", help="Print where the packaged SKILL.md is").set_defaults(func=cmd_skill)
 
     # approvals
     p_appr = subparsers.add_parser("approvals", help="Manage approval queue")
