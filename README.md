@@ -239,16 +239,18 @@ Parameter types: `--param k=v` is always the string `"v"` (`account=007` stays `
 
 ### Exit codes
 
-The table shared by every Plumb app, plus one PlumbGate code (4):
+The same table in every Plumb app:
 
 | Code | Meaning |
 |---|---|
-| 0 | Success: allowed, tests pass, nothing found. |
-| 1 | Ran fine and the result is negative: the call is **denied** (`check`, `run`), or a check found something (a failing test, a lint warning, a broken audit chain, a `diff` that changed, a `simulate --fail-on` hit). |
-| 2 | Usage, configuration or input error: bad flags, a missing, unreadable or invalid policy / test / tool-call / queue file, an unknown or already decided request id, a `run` argument a batch file cannot take safely. |
-| 3 | Runtime or environment error: the queue is busy or cannot be written, the audit log cannot be written, the program after `--` cannot be found or started, or an internal error. |
-| 4 | PlumbGate only: the call is **held for approval** (`check`, `run`). Approve it, then re-run with `--approval-id`. |
-| 130 | Interrupted (Ctrl+C). |
+| 0 | Success; nothing wrong found |
+| 1 | Ran fine, and the result is negative: a problem/finding/alert/regression was found, a check failed, or a gated call was denied |
+| 2 | Usage, configuration or input error (bad flags, bad config file, unreadable/invalid/empty input) |
+| 3 | Runtime/environment error the user did not cause directly (network, I/O, missing dependency or tool, unexpected internal error) |
+| 130 | Interrupted (Ctrl-C) |
+| 4 | Held for human approval (PlumbGate only) |
+
+In PlumbGate: 0 means allowed, tests pass, nothing found. 1 means the call is **denied** (`check`, `run`), or a check found something (a failing test, a lint warning, a broken audit chain, a `diff` that changed, a `simulate --fail-on` hit). 2 covers a missing, unreadable or invalid policy / test / tool-call / queue file, a tool-call log with no call to evaluate, an unknown or already decided request id, and a `run` argument a batch file cannot take safely. 3 covers a busy or unwritable queue or audit log and a program after `--` that cannot be found or started. 4 (`check`, `run`): approve the request, then re-run with `--approval-id`.
 
 Why held has its own code: "denied" is final, while "held" asks the caller to wait for a human and retry the identical call, so a script has to tell them apart. 4 is not used by the shared table, so it means only this.
 
