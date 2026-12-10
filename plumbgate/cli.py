@@ -116,6 +116,9 @@ def cmd_test(args: argparse.Namespace) -> int:
     except PolicyError as e:
         print(f"Test file error: {e}", file=sys.stderr)
         return 2
+    except ValueError as e:  # JSONDecodeError, UnicodeDecodeError
+        print(f"Test file error: {args.testfile}: not valid JSON ({e})", file=sys.stderr)
+        return 2
 
     all_passed = True
     for r in results:
@@ -271,6 +274,11 @@ def cmd_simulate(args: argparse.Namespace) -> int:
     """Replay a JSONL tool-call log against a policy. Nothing is executed or audited."""
     policy = _load_policy(args.policy)
     calls, skipped = load_tool_calls(args.calls)
+    if not calls:  # otherwise --fail-on would pass on an empty or unreadable log
+        for line, reason in skipped:
+            print(f"skipped line {line}: {reason}", file=sys.stderr)
+        print(f"error: {args.calls}: no tool calls to simulate", file=sys.stderr)
+        return EXIT_USAGE
     result = simulate_batch(policy, calls, skipped)
     print(f"{'action':<24} {'allow':>7} {'approval':>9} {'deny':>6}")
     for action, counts in sorted(result.by_action().items()):
@@ -359,7 +367,8 @@ Set PLUMB_DEBUG=1 or pass --debug for tracebacks.""",
     p_demo.set_defaults(func=cmd_demo)
 
     p_mcp = subparsers.add_parser(
-        "mcp-proxy", help="[enforcement] Gate tools/call requests to a stdio MCP server (after --)")
+        "mcp-proxy", help="[enforcement] Gate tools/call requests to a stdio MCP server (after --)",
+        usage="plumbgate mcp-proxy --policy POLICY [options] -- SERVER_COMMAND [ARG ...]")
     p_mcp.add_argument("--policy", required=True, help="Policy file path")
     _data_args(p_mcp)
     p_mcp.set_defaults(func=cmd_mcp_proxy)
@@ -394,7 +403,8 @@ Set PLUMB_DEBUG=1 or pass --debug for tracebacks.""",
     p_cancel.set_defaults(func=cmd_approvals)
 
     # run
-    p_run = subparsers.add_parser("run", help="[enforcement] Run command only if the policy permits it")
+    p_run = subparsers.add_parser("run", help="[enforcement] Run command only if the policy permits it",
+                                  usage="plumbgate run --policy POLICY [options] ACTION -- COMMAND [ARG ...]")
     p_run.add_argument("--policy", required=True, help="Policy file path")
     _data_args(p_run)
     p_run.add_argument("--approval-id", dest="approval_id", help="Existing approval ID to consume")

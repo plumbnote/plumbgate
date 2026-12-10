@@ -51,6 +51,7 @@ Breaking changes are marked **(breaking)**.
 
 - **`plumbgate check --explain`**: lists each rule for the action, why it was skipped or selected (including a rule whose `params` schema turns the call into a deny), and warns when the deciding `allow` rule has no `params` schema, and that under `run` an `allow` runs whatever command is passed. The decision and exit code are the same as without the flag.
 - `check` and `run` print a hint when a `--param` string fails a number/boolean type check (use `--param-json`).
+- `simulate` exits 2 when the tool-call log has no call it can evaluate (an empty or unreadable log no longer passes `--fail-on`); `test` exits 2 with the file name for a test file that is not a JSON object. `run --help` and `mcp-proxy --help` show where the command goes (`-- COMMAND`).
 - `plumbgate --help` has examples; a missing file reads `error: file not found: <path>` and a policy that is not JSON names the file.
 - **Parameter constraints**: a rule may carry `params` (`type`, `enum`, `min`, `max`, `max_length`, `pattern`, `required`). A selected rule with invalid, missing or unexpected parameters denies; it does not fall through.
 - **Hash-chained audit log**: each entry stores the previous entry's SHA-256 and its own, and is fsynced. `AuditLog.verify()`, `plumbgate audit verify` and Settings -> Audit log -> Verify report edited, removed, reordered or inserted entries, entries without a hash, and half-written lines. A log started by 1.1.x needs `--allow-legacy` (accepted only before the first chained entry) or a fresh file.

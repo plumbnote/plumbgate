@@ -552,6 +552,8 @@ def run_tests(test_path: str | Path) -> list[CaseResult]:
     test_path = Path(test_path)
     with test_path.open("r", encoding="utf-8") as f:
         test_data = json.load(f)
+    if not isinstance(test_data, dict):
+        raise PolicyError(f"{test_path}: test file must be a JSON object with 'policy' and 'cases'")
 
     policy_file = test_data.get("policy")
     if not isinstance(policy_file, str):

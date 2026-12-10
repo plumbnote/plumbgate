@@ -138,6 +138,7 @@ plumbgate-gui
 python -m plumbgate.gui
 # check version or run a headless self-test
 python -m plumbgate.gui --version
+python -m plumbgate.gui --selftest
 ```
 
 Default data directory: `~/.plumbgate` (override with `PLUMBGATE_HOME`). Policies (`policies/*.json`), approval queue (`queue.json`), audit log (`audit.jsonl`), and settings (`settings.json`) are stored locally there.
