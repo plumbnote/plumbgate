@@ -56,4 +56,5 @@ version = { attr = "plumbgate.__version__" }
 include = ["plumbgate*"]
 
 [tool.setuptools.package-data]
+"plumbgate" = ["skill/SKILL.md"]
 "plumbgate.gui" = ["resources/*", "resources/**/*"]

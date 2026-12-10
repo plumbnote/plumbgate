@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Prepared on branch `improve/mvp-maturation`; not tagged or published.
 
+### Added: use it from Claude, Cursor, VS Code and terminal agents
+
+- `plumbgate mcp`: a read-only stdio MCP server (stdlib only) with three tools: `check_call` (the policy decision for one call and the rule that decided, like `check --explain`), `list_pending_approvals` and `verify_audit`. No tool approves, rejects or cancels a request.
+- `plumbgate mcp setup --client {claude-desktop,cursor,gemini,vscode,claude-code,codex,opencode}`: writes the server into Claude Desktop, Cursor or Gemini CLI config (keeps other servers, `.bak` copy, refuses a file that is not valid JSON with exit 2), or prints the snippet / command for the others. With no `--client` it lists every client and an `mcp-proxy` example, and changes nothing.
+- A Claude skill (`plumbgate/skill/SKILL.md`, packaged): `plumbgate skill install` copies it to `~/.claude/skills/plumbgate/`, `plumbgate skill path` prints where it is.
+
 ### Upgrade notes (breaking)
 
 - Exit codes follow the suite table (README, "Exit codes"). **Denied is now `1` (was `4`) and held for approval is now `4` (was `3`).** Usage and input errors (bad flags, missing or invalid policy / test / queue file, unknown request id) exit `2`; runtime errors (busy or unwritable queue or audit log, a program that cannot be found or started, an internal error) exit `3` (some were `2`); Ctrl-C exits `130`. Errors are one line on stderr; `--debug` or `PLUMB_DEBUG=1` shows the traceback. `run` and `mcp-proxy` still pass the wrapped program's own code through.
