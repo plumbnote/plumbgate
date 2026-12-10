@@ -113,8 +113,8 @@ class ValidationIssue:
     path: str
     message: str
 
-    def to_dict(self) -> dict[str, str]:
-        return {"path": self.path, "message": self.message}
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
 
 
 def validate_policy_dict(data: Any) -> list[ValidationIssue]:
@@ -233,13 +233,7 @@ class Decision:
     rule_index: int | None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
-            "action": self.action,
-            "decision": self.decision,
-            "reason": self.reason,
-            "policy": self.policy,
-            "rule_index": self.rule_index,
-        }
+        return asdict(self)
 
 
 class Policy:
