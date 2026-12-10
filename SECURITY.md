@@ -29,6 +29,6 @@ Examples of in-scope reports:
 - **Out of scope by design:** an attacker with write access to the policy, queue or audit files; an agent that can reach tools without passing through the gate; reviewer authentication (the reviewer name is self-declared).
 - The MCP proxy rejects JSON-RPC lines it cannot parse unambiguously (duplicate keys, batches) instead of forwarding them, and forwards the re-serialized message with exactly the arguments the policy evaluated. Calls whose arguments contain the reserved name `approval_id` are refused.
 - PlumbGate only **reads** `~/.plumbnote/providers.json` and `~/.plumbnote/settings.json` (theme), never writes to them, and strips secret-like keys immediately on load. It does not use the OS keyring or DPAPI and makes no network calls.
-- Audit logs record the params the caller passes. Do not pass secrets as tool params.
+- Audit logs and the queue record the params the caller passes, except those named with `redact` / `--redact`. Do not pass secrets as tool params.
 - The Windows executable is currently unsigned; verify the SHA-256 published with each release.
 - The queue and audit files are local files protected by OS file locks: safe for several processes on one machine, not for network filesystems or multi-machine use.
