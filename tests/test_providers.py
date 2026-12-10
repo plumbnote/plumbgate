@@ -102,5 +102,11 @@ class TestProviders(unittest.TestCase):
         self.assertEqual(item.base_url, "https://host.example:8443/v1")
 
 
+    def test_schemeless_base_url_credentials_are_never_displayed(self):
+        from plumbgate.providers import _display_url
+        self.assertEqual(_display_url("user:secret@api.example.com/v1?k=s"), "api.example.com/v1")
+        self.assertEqual(_display_url("api.example.com/v1"), "api.example.com/v1")
+
+
 if __name__ == "__main__":
     unittest.main()

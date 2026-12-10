@@ -275,5 +275,18 @@ class TestDecisionTests(unittest.TestCase):
         self.assertEqual(d["passed"], False)
 
 
+
+class TestRunTestsNamesTheBrokenFile(unittest.TestCase):
+    def test_invalid_policy_json_is_reported_against_the_policy_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "p.json").write_text('{"name": "x",}', encoding="utf-8")
+            tests = Path(tmp) / "p.tests.json"
+            tests.write_text(json.dumps({"policy": "p.json", "cases": []}), encoding="utf-8")
+            with self.assertRaises(PolicyError) as ctx:
+                run_tests(tests)
+        self.assertIn("p.json: not valid JSON", str(ctx.exception))
+        self.assertNotIn("p.tests.json", str(ctx.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

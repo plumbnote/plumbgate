@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
@@ -113,8 +113,8 @@ class ValidationIssue:
     path: str
     message: str
 
-    def to_dict(self) -> dict[str, str]:
-        return {"path": self.path, "message": self.message}
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
 
 
 def validate_policy_dict(data: Any) -> list[ValidationIssue]:
@@ -233,13 +233,7 @@ class Decision:
     rule_index: int | None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
-            "action": self.action,
-            "decision": self.decision,
-            "reason": self.reason,
-            "policy": self.policy,
-            "rule_index": self.rule_index,
-        }
+        return asdict(self)
 
 
 class Policy:
@@ -498,13 +492,7 @@ class CaseResult:
     passed: bool
 
     def to_dict(self) -> dict[str, Any]:
-        return {
-            "action": self.action,
-            "params": self.params,
-            "expect": self.expect,
-            "actual": self.actual,
-            "passed": self.passed,
-        }
+        return asdict(self)
 
 
 def run_cases(
@@ -547,6 +535,14 @@ def run_cases(
     return results
 
 
+def load_named(path: str | Path) -> Policy:
+    """Policy.load with a message that names the file when it is not JSON."""
+    try:
+        return Policy.load(path)
+    except ValueError as e:  # JSONDecodeError, UnicodeDecodeError
+        raise PolicyError(f"{path}: not valid JSON ({e})") from e
+
+
 def run_tests(test_path: str | Path) -> list[CaseResult]:
     """Run decision tests from a JSON test file."""
     test_path = Path(test_path)
@@ -559,8 +555,7 @@ def run_tests(test_path: str | Path) -> list[CaseResult]:
     if not isinstance(policy_file, str):
         raise PolicyError(f"{test_path}: 'policy' must be a string (relative path to policy file)")
 
-    policy_path = (test_path.parent / policy_file).resolve()
-    policy = Policy.load(policy_path)
+    policy = load_named((test_path.parent / policy_file).resolve())
 
     cases = test_data.get("cases")
     return run_cases(policy, cases, source=str(test_path))

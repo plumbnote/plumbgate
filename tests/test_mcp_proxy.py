@@ -248,5 +248,30 @@ class TestMcpProxy(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 30)
 
 
+    def test_meta_on_gated_methods_is_forwarded_but_not_fingerprinted(self):
+        # Clients put per-request _meta (progressToken) in params: a retry carries a new one.
+        from plumbgate import Gate
+        from plumbgate.mcp_proxy import handle_line
+        from plumbgate.policy import Policy
+
+        policy = Policy.from_dict({"name": "m", "default": "deny", "rules": [
+            {"action": "resources/read", "decision": "request_approval", "params": {"uri": {"type": "string"}}}]})
+        queue = ApprovalQueue(self.work / "queue.json")
+        gate = Gate(policy, queue, AuditLog(self.work / "audit.jsonl"))
+        sent = []
+
+        def read(id_, token):
+            msg = {"jsonrpc": "2.0", "id": id_, "method": "resources/read",
+                   "params": {"uri": "file:///a", "_meta": {"progressToken": token}}}
+            return handle_line(gate, json.dumps(msg).encode(), sent.append)
+
+        self.assertIn("held for human approval", read(1, 1)["error"]["message"])
+        (pending,) = queue.list()
+        self.assertEqual(pending.params, {"uri": "file:///a"})
+        queue.approve(pending.id, "alice")
+        self.assertIsNone(read(2, 2))
+        self.assertEqual(json.loads(sent[0])["params"], {"uri": "file:///a", "_meta": {"progressToken": 2}})
+
+
 if __name__ == "__main__":
     unittest.main()

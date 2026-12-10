@@ -78,13 +78,14 @@ def handle_line(gate: Gate, line: bytes, forward: Callable[[bytes], None]) -> di
     forwarded = False
     method = msg.get("method")
     tool_call = method == "tools/call"
+    meta: dict[str, Any] = {}  # per-request _meta (progressToken): forwarded, never evaluated or bound
 
     def send(**evaluated: Any) -> None:
         nonlocal forwarded
         if tool_call:
             msg["params"]["arguments"] = evaluated  # the server gets exactly what the policy evaluated
         elif evaluated or "params" in msg:
-            msg["params"] = evaluated
+            msg["params"] = {**evaluated, **meta}
         _forward_raw(msg, forward)
         forwarded = True
 
@@ -112,6 +113,9 @@ def handle_line(gate: Gate, line: bytes, forward: Callable[[bytes], None]) -> di
         name, arguments = call.get("name"), call.get("arguments", {})
     else:
         name, arguments = method, msg.get("params", {})
+        if isinstance(arguments, dict) and "_meta" in arguments:
+            arguments = dict(arguments)
+            meta = {"_meta": arguments.pop("_meta")}
     if isinstance(arguments, dict) and "approval_id" in arguments:
         # The Gate reads `approval_id` as its own approval reference and would not show it to the
         # policy. The proxy matches approvals by fingerprint, so the name never needs to travel.
