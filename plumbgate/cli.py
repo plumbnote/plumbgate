@@ -421,7 +421,7 @@ Set PLUMB_DEBUG=1 or pass --debug for tracebacks.""",
     p_diff.set_defaults(func=cmd_diff)
 
     argv = list(sys.argv[1:] if argv is None else argv)
-    debug = os.environ.get("PLUMB_DEBUG") == "1"
+    debug = os.environ.get("PLUMB_DEBUG", "") not in ("", "0")
     if argv[:1] == ["--debug"]:  # the only global option that can precede `run -- COMMAND`
         debug, argv = True, argv[1:]
     # `run` takes the external command after a literal `--`; split it off before argparse
