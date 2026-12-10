@@ -276,7 +276,7 @@ Why held has its own code: "denied" is final, while "held" asks the caller to wa
 
 `run` and `mcp-proxy` pass the wrapped program's own exit code through once it ran (a program killed by a signal gives 128+N). That code shares the channel with the gate's own codes: if the command itself exits 1, 2, 3 or 4, a script cannot tell that apart from "denied", "bad input", "runtime error" or "held" by the code alone. When it was the gate, the command did not run and stderr has a line starting `[ENFORCED]` or `error:`; the audit log has the decision too.
 
-Errors print one line on stderr, never a traceback. Pass `--debug` (before the subcommand: `plumbgate --debug run ...`) or set `PLUMB_DEBUG=1` to see the traceback.
+Errors print one line on stderr, never a traceback. Pass `--debug` (before the subcommand: `plumbgate --debug run ...`) or set `PLUMB_DEBUG=1` (any value except empty or `0`) to see the traceback.
 
 Simulation (nothing runs, nothing is queued or audited):
 
@@ -490,7 +490,13 @@ Contributions are welcome: see [CONTRIBUTING.md](https://github.com/plumbnote/pl
 
 ## More from Plumbnote
 
-- **[PlumbCheck](https://github.com/plumbnote/plumbcheck)**: unit tests for AI agent tool calls. PlumbGate enforces approvals at runtime; PlumbCheck proves in CI that the agent asks for them.
+- **[PlumbDoctor](https://github.com/plumbnote/plumbdoctor)**: finds the first broken handoff in a failed automation run and proves the fix.
+- **[PlumbScout](https://github.com/plumbnote/plumbscout)**: watches a supplier's price list and tells you what changed.
+- **[PlumbStudio](https://github.com/plumbnote/plumbstudio)**: turns one product brief into reviewed, scheduled marketing copy, kept on your machine.
+- **[PlumbCode](https://github.com/plumbnote/plumbcode)**: when one AI coding CLI hits its limit, hands the task to the next in the same working tree.
+- **[PlumbCenter](https://github.com/plumbnote/plumbcenter)**: one window and one CLI to install, run and update every Plumbnote app.
+- **[PlumbBridge](https://github.com/plumbnote/plumbbridge)**: turns an OpenAPI description into tools an AI agent can call, as a local MCP server.
+- **[PlumbCheck](https://github.com/plumbnote/plumbcheck)**: unit tests for what your AI agent *does*: tool calls, approvals and prompt injection, replayed from fixtures in CI.
 - All projects: [github.com/plumbnote](https://github.com/plumbnote) · [plumbnote.com](https://plumbnote.com)
 
 Licensed under the [MIT License](https://github.com/plumbnote/plumbgate/blob/main/LICENSE). Built by [Plumbnote](https://plumbnote.com).
