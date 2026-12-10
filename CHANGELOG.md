@@ -22,6 +22,7 @@ Prepared on branch `improve/mvp-maturation`; not tagged or published.
 - A provider `base_url` written without a scheme (`user:pw@host/v1`) no longer shows its credentials.
 - `plumbgate test` names the policy file, not the test file, when the policy is not valid JSON.
 - The Approval Queue shows the saved status when a review was saved but its audit entry could not be written.
+- `plumbgate demo` ends with the next two commands to try. The README opens with install (from `main`), first run and next steps.
 
 ### Strict review fixes (round 2)
 
