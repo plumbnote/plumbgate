@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
@@ -498,13 +498,7 @@ class CaseResult:
     passed: bool
 
     def to_dict(self) -> dict[str, Any]:
-        return {
-            "action": self.action,
-            "params": self.params,
-            "expect": self.expect,
-            "actual": self.actual,
-            "passed": self.passed,
-        }
+        return asdict(self)
 
 
 def run_cases(

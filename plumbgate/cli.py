@@ -107,23 +107,16 @@ def cmd_test(args: argparse.Namespace) -> int:
         results = run_tests(args.testfile)
     except PolicyError as e:
         print(f"Test file error: {e}", file=sys.stderr)
-        return 2
+        return EXIT_USAGE
     except ValueError as e:  # JSONDecodeError, UnicodeDecodeError
         print(f"Test file error: {args.testfile}: not valid JSON ({e})", file=sys.stderr)
-        return 2
-
-    all_passed = True
+        return EXIT_USAGE
     for r in results:
-        status = "PASS" if r.passed else "FAIL"
-        if not r.passed:
-            all_passed = False
-        print(f"{status}  {r.action}  expect={r.expect}  actual={r.actual}")
-
-    passed = sum(1 for r in results if r.passed)
-    total = len(results)
-    print(f"\n{passed}/{total} passed")
+        print(f"{'PASS' if r.passed else 'FAIL'}  {r.action}  expect={r.expect}  actual={r.actual}")
+    passed = sum(r.passed for r in results)
+    print(f"\n{passed}/{len(results)} passed")
     _simulation_note()
-    return 0 if all_passed else 1
+    return EXIT_OK if passed == len(results) else EXIT_DENIED
 
 
 def cmd_lint(args: argparse.Namespace) -> int:
@@ -133,7 +126,7 @@ def cmd_lint(args: argparse.Namespace) -> int:
         print(warning)
     if not warnings:
         print("no conflicts: every rule is reachable")
-    return 1 if warnings else 0
+    return EXIT_DENIED if warnings else EXIT_OK
 
 
 def cmd_approvals(args: argparse.Namespace) -> int:
@@ -232,7 +225,7 @@ def cmd_audit_verify(args: argparse.Namespace) -> int:
     print(f"{result.entries} entries, {result.chained} chained, {result.legacy} without hash (unverifiable)")
     print(f"head {result.head}")
     print("audit log OK: hash chain intact" if result.ok else "audit log FAILED verification")
-    return 0 if result.ok else 1
+    return EXIT_OK if result.ok else EXIT_DENIED
 
 
 def cmd_demo(args: argparse.Namespace) -> int:
@@ -284,7 +277,7 @@ def cmd_simulate(args: argparse.Namespace) -> int:
         export_batch_csv(result, args.csv)
     # --fail-on deny fails on deny only; --fail-on request_approval also fails on deny.
     failing = DECISIONS[DECISIONS.index(args.fail_on):] if args.fail_on else ()
-    return 1 if any(totals[d] for d in failing) else 0
+    return EXIT_DENIED if any(totals[d] for d in failing) else EXIT_OK
 
 
 def cmd_diff(args: argparse.Namespace) -> int:
@@ -293,7 +286,7 @@ def cmd_diff(args: argparse.Namespace) -> int:
     result = diff_policies(load_named(args.old), load_named(args.new), calls)
     print(format_diff(result))
     _simulation_note()
-    return 1 if result.changed else 0
+    return EXIT_DENIED if result.changed else EXIT_OK
 
 
 def _data_args(parser: argparse.ArgumentParser) -> None:
@@ -302,6 +295,12 @@ def _data_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--audit", default=str(paths.audit_path()), help="Audit log (default: %(default)s)")
     parser.add_argument("--redact", action="append", default=[], metavar="PARAM",
                         help="Never write this parameter's value to the audit log or queue (repeatable)")
+
+
+def _param_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--param", action="append", default=[], help="String parameter k=v, never type-converted (repeatable)")
+    parser.add_argument("--param-json", action="append", default=[], metavar="K=JSON",
+                        help="Typed parameter, value parsed as JSON: amount=40, ok=true, ids='[1,2]' (repeatable)")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -338,9 +337,7 @@ Set PLUMB_DEBUG=1 or pass --debug for tracebacks.""",
     p_check = subparsers.add_parser("check", help="[simulation] Check action against policy")
     p_check.add_argument("--policy", required=True, help="Policy file path")
     p_check.add_argument("action", help="Action name")
-    p_check.add_argument("--param", action="append", default=[], help="String parameter k=v, never type-converted (repeatable)")
-    p_check.add_argument("--param-json", action="append", default=[], metavar="K=JSON",
-                       help="Typed parameter, value parsed as JSON: amount=40, ok=true, ids='[1,2]' (repeatable)")
+    _param_args(p_check)
     p_check.add_argument("--explain", action="store_true",
                          help="Show which rule decides and why, and warn when an allow rule is unconstrained")
     p_check.set_defaults(func=cmd_check)
@@ -375,24 +372,13 @@ Set PLUMB_DEBUG=1 or pass --debug for tracebacks.""",
     p_list = appr_sub.add_parser("list", help="List requests")
     p_list.add_argument("--status", help="Filter by status")
     p_list.set_defaults(func=cmd_approvals)
-
-    p_approve = appr_sub.add_parser("approve", help="Approve a request")
-    p_approve.add_argument("id", help="Request ID")
-    p_approve.add_argument("--reviewer", required=True, help="Reviewer name")
-    p_approve.add_argument("--note", help="Optional note")
-    p_approve.set_defaults(func=cmd_approvals)
-
-    p_reject = appr_sub.add_parser("reject", help="Reject a request")
-    p_reject.add_argument("id", help="Request ID")
-    p_reject.add_argument("--reviewer", required=True, help="Reviewer name")
-    p_reject.add_argument("--note", help="Optional note")
-    p_reject.set_defaults(func=cmd_approvals)
-
-    p_cancel = appr_sub.add_parser("cancel", help="Cancel a pending request or revoke an unused approval")
-    p_cancel.add_argument("id", help="Request ID")
-    p_cancel.add_argument("--reviewer", required=True, help="Who is cancelling")
-    p_cancel.add_argument("--note", help="Optional note")
-    p_cancel.set_defaults(func=cmd_approvals)
+    for verb, help_text in (("approve", "Approve a request"), ("reject", "Reject a request"),
+                            ("cancel", "Cancel a pending request or revoke an unused approval")):
+        p_review = appr_sub.add_parser(verb, help=help_text)
+        p_review.add_argument("id", help="Request ID")
+        p_review.add_argument("--reviewer", required=True, help="Reviewer name")
+        p_review.add_argument("--note", help="Optional note")
+        p_review.set_defaults(func=cmd_approvals)
 
     # run
     p_run = subparsers.add_parser("run", help="[enforcement] Run command only if the policy permits it",
@@ -401,9 +387,7 @@ Set PLUMB_DEBUG=1 or pass --debug for tracebacks.""",
     _data_args(p_run)
     p_run.add_argument("--approval-id", dest="approval_id", help="Existing approval ID to consume")
     p_run.add_argument("action", help="Action name")
-    p_run.add_argument("--param", action="append", default=[], help="String parameter k=v, never type-converted (repeatable)")
-    p_run.add_argument("--param-json", action="append", default=[], metavar="K=JSON",
-                       help="Typed parameter, value parsed as JSON: amount=40, ok=true, ids='[1,2]' (repeatable)")
+    _param_args(p_run)
     p_run.set_defaults(func=cmd_run)
 
     # audit export
