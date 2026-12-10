@@ -86,6 +86,8 @@ REDACTED = "[redacted]"
 
 def redacted(params: dict[str, Any], names: Any) -> dict[str, Any]:
     """``params`` with the values of the parameters in ``names`` replaced by "[redacted]"."""
+    if isinstance(names, str):  # one name, not a set of letters
+        names = (names,)
     return {k: REDACTED if k in names else v for k, v in params.items()} if names else params
 
 

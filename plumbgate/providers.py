@@ -82,9 +82,10 @@ def _to_bool(value: Any, default: bool = True) -> bool:
 def _display_url(url: str) -> str:
     """Drop user:password@, query and fragment: they can carry credentials (PG-33)."""
     try:
-        parts = urlsplit(url)
+        # Without "//", "user:pw@host/v1" parses as scheme "user": parse it as a netloc instead.
+        parts = urlsplit(url if "//" in url else "//" + url)
         netloc = parts.netloc.rpartition("@")[2]
-        return urlunsplit((parts.scheme, netloc, parts.path, "", ""))
+        return urlunsplit((parts.scheme, netloc, parts.path, "", "")).removeprefix("//")
     except ValueError:
         return ""
 

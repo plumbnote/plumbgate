@@ -16,7 +16,7 @@ from .audit import AuditLog
 from .batch import DECISIONS, export_batch_csv, load_tool_calls, simulate_batch
 from .diff import diff_policies, format_diff
 from .gate import ApprovalRequired, Denied, Gate
-from .policy import Policy, PolicyError, run_tests
+from .policy import PolicyError, load_named, run_tests
 
 
 def _reject_constant(name: str) -> Any:
@@ -70,14 +70,6 @@ def _simulation_note() -> None:
     print(SIMULATION_NOTE, file=sys.stderr)
 
 
-def _load_policy(path: str) -> Policy:
-    """Policy.load with a message that names the file when it is not JSON."""
-    try:
-        return Policy.load(path)
-    except ValueError as e:  # JSONDecodeError, UnicodeDecodeError
-        raise PolicyError(f"{path}: not valid JSON ({e})") from e
-
-
 def _type_hint(decision: Any, string_params: list[str]) -> None:
     """A --param value is always a string; say how to pass a number or boolean when that is why it failed."""
     if decision.decision != "deny" or not decision.reason.startswith("invalid parameters"):
@@ -91,7 +83,7 @@ def _type_hint(decision: Any, string_params: list[str]) -> None:
 
 def cmd_check(args: argparse.Namespace) -> int:
     """Check an action against a policy."""
-    policy = _load_policy(args.policy)
+    policy = load_named(args.policy)
     params = _parse_params(args.param, args.param_json)
     decision, trace, warnings = policy.explain(args.action, params)
     print(f"{args.action:<16} {decision.decision}  ({decision.reason})")
@@ -136,7 +128,7 @@ def cmd_test(args: argparse.Namespace) -> int:
 
 def cmd_lint(args: argparse.Namespace) -> int:
     """Report unreachable / conflicting rules. Exit 1 if any."""
-    warnings = _load_policy(args.policy).lint()
+    warnings = load_named(args.policy).lint()
     for warning in warnings:
         print(warning)
     if not warnings:
@@ -188,7 +180,7 @@ def _batch_file_problem(exe: str, args: list[str]) -> str | None:
 
 def cmd_run(args: argparse.Namespace) -> int:
     """Run a command with policy enforcement."""
-    policy = _load_policy(args.policy)
+    policy = load_named(args.policy)
     queue = ApprovalQueue(args.queue)
     audit = AuditLog(args.audit)
     gate = Gate(policy, queue, audit, redact=args.redact)
@@ -252,7 +244,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
 def cmd_mcp_proxy(args: argparse.Namespace) -> int:
     from .mcp_proxy import run_proxy
 
-    gate = Gate(_load_policy(args.policy), ApprovalQueue(args.queue), AuditLog(args.audit), redact=args.redact)
+    gate = Gate(load_named(args.policy), ApprovalQueue(args.queue), AuditLog(args.audit), redact=args.redact)
     print(f"plumbgate mcp-proxy: policy {args.policy}, queue {args.queue}, audit {args.audit}", file=sys.stderr)
     try:
         return run_proxy(gate, args.command)
@@ -272,7 +264,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
 
 def cmd_simulate(args: argparse.Namespace) -> int:
     """Replay a JSONL tool-call log against a policy. Nothing is executed or audited."""
-    policy = _load_policy(args.policy)
+    policy = load_named(args.policy)
     calls, skipped = load_tool_calls(args.calls)
     if not calls:  # otherwise --fail-on would pass on an empty or unreadable log
         for line, reason in skipped:
@@ -298,7 +290,7 @@ def cmd_simulate(args: argparse.Namespace) -> int:
 def cmd_diff(args: argparse.Namespace) -> int:
     """Show how NEW differs from OLD; exit 1 if anything differs (like diff)."""
     calls = load_tool_calls(args.calls)[0] if args.calls else None
-    result = diff_policies(_load_policy(args.old), _load_policy(args.new), calls)
+    result = diff_policies(load_named(args.old), load_named(args.new), calls)
     print(format_diff(result))
     _simulation_note()
     return 1 if result.changed else 0
