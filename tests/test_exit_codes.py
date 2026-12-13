@@ -75,6 +75,18 @@ class ExitCodeTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("not found", err)
 
+    def test_bad_test_file_and_empty_call_log_exit_2(self):
+        (self.tmp / "list.json").write_text("[]", encoding="utf-8")
+        (self.tmp / "broken.json").write_text("{not json", encoding="utf-8")
+        for name in ("list.json", "broken.json"):
+            code, _, err = self.cli("test", str(self.tmp / name))
+            self.assertEqual(code, 2, err)
+            self.assertIn(name, err)
+        (self.tmp / "calls.jsonl").write_text("not json\n", encoding="utf-8")
+        code, _, err = self.cli("simulate", "--policy", str(POLICY), str(self.tmp / "calls.jsonl"), "--fail-on", "deny")
+        self.assertEqual(code, 2)  # never a vacuous pass
+        self.assertIn("no tool calls", err)
+
     # 3
     def test_runtime_errors_exit_3(self):
         code, _, err = self.run_cmd("read_order", "no-such-program-plumbgate-test")
