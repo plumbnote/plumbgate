@@ -32,7 +32,7 @@ Or from PyPI:
 pip install "plumbgate[gui]"
 ```
 
-All of them need Python 3.11+ and install the v1.3.1 release, which this README documents. Details and other options: [Install details](#install-details).
+All of them need Python 3.11+ and install the v1.3.2 release, which this README documents. Details and other options: [Install details](#install-details).
 
 ## First run
 
@@ -136,9 +136,9 @@ PlumbGate sits between an agent and its tools. Every call gets one of three deci
 
 The one-line installers put PlumbGate into a private virtualenv (`%LOCALAPPDATA%\PlumbGate` or `~/.local/share/plumbgate`), put `plumbgate` and `plumbgate-gui` on your PATH, and on Windows add a Start Menu shortcut. Read them first if you like: [install.ps1](https://github.com/plumbnote/plumbgate/blob/main/install.ps1), [install.sh](https://github.com/plumbnote/plumbgate/blob/main/install.sh).
 
-Without `PLUMBGATE_SOURCE` the installers install release **v1.3.1** (set `PLUMBGATE_VERSION=<tag>` for another tag, or `PLUMBGATE_SOURCE=https://github.com/plumbnote/plumbgate/archive/refs/heads/main.zip` for the current `main`). To uninstall, delete the install folder (plus `~/.local/bin/plumbgate*` or the `%LOCALAPPDATA%\PlumbGate\bin` entry in your user PATH).
+Without `PLUMBGATE_SOURCE` the installers install release **v1.3.2** (set `PLUMBGATE_VERSION=<tag>` for another tag, or `PLUMBGATE_SOURCE=https://github.com/plumbnote/plumbgate/archive/refs/heads/main.zip` for the current `main`). To uninstall, delete the install folder (plus `~/.local/bin/plumbgate*` or the `%LOCALAPPDATA%\PlumbGate\bin` entry in your user PATH).
 
-Prefer pip? `pip install "plumbgate[gui]"` (PyPI) or `pip install "plumbgate[gui] @ https://github.com/plumbnote/plumbgate/archive/refs/tags/v1.3.1.zip"` (GitHub). A standalone Windows `.exe` of the desktop app is attached to each [release](https://github.com/plumbnote/plumbgate/releases); it does not include the `plumbgate` CLI (`run`, `mcp-proxy`, `approvals`), which needs the Python install.
+Prefer pip? `pip install "plumbgate[gui]"` (PyPI) or `pip install "plumbgate[gui] @ https://github.com/plumbnote/plumbgate/archive/refs/tags/v1.3.2.zip"` (GitHub). A standalone Windows `.exe` of the desktop app is attached to each [release](https://github.com/plumbnote/plumbgate/releases); it does not include the `plumbgate` CLI (`run`, `mcp-proxy`, `approvals`), which needs the Python install.
 
 ## Simulation vs enforcement
 
@@ -241,7 +241,7 @@ PlumbGate needs no API keys or secrets. Everything is local files plus a few opt
 | `PLUMBGATE_HOME` | `~/.plumbgate` | Data directory: policies, approval queue, audit log, settings |
 | `PLUMBNOTE_HOME` | `~/.plumbnote` | Read-only provider metadata and shared theme (see below) |
 | `PLUMBGATE_NO_UPDATE_CHECK` | unset | Set to `1` to turn off the update check (app start-up and `plumbgate update-check`) |
-| `PLUMBGATE_VERSION` | `v1.3.1` | Installers: release tag to install |
+| `PLUMBGATE_VERSION` | `v1.3.2` | Installers: release tag to install |
 | `PLUMBGATE_SOURCE` | the tag's GitHub zip | Installers: any pip source (path, URL) to install instead |
 | `PLUMBGATE_INSTALL_DIR` | `%LOCALAPPDATA%\PlumbGate` / `~/.local/share/plumbgate` | Installers: where the private virtualenv goes |
 | `PLUMBGATE_BIN_DIR` | `~/.local/bin` | `install.sh`: where the commands are linked |
