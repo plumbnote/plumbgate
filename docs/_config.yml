@@ -1,0 +1,29 @@
+title: PlumbGate
+description: Deterministic policy and human approval for AI agent tool calls.
+url: https://plumbnote.github.io
+baseurl: /plumbgate
+theme: minima
+plugins:
+  - jekyll-relative-links
+  - jekyll-feed
+relative_links:
+  enabled: true
+  collections: false
+permalink: /blog/:year/:month/:day/:title.html
+exclude:
+  - benchmark/*.json
+minima:
+  skin: auto
+header_pages:
+  - QUICKSTART.md
+  - CONNECT_YOUR_AGENT.md
+  - WRITING_POLICIES.md
+  - APPROVALS.md
+  - GITHUB_ACTION.md
+  - BENCHMARK.md
+  - blog.md
+defaults:
+  - scope: { path: "" }
+    values: { layout: page }
+  - scope: { path: "", type: posts }
+    values: { layout: post }

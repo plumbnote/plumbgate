@@ -1,0 +1,44 @@
+{
+  "machine": {
+    "os": "Windows-10-10.0.26300-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 186 Stepping 2, GenuineIntel",
+    "cpus": 20,
+    "python": "3.11.8",
+    "implementation": "CPython",
+    "plumbgate": "1.2.0"
+  },
+  "date": "2026-12-13",
+  "evaluate": {
+    "n": 100000,
+    "repeats": 5,
+    "median_us": 4.89,
+    "best_us": 4.12
+  },
+  "gate_allowed_call": {
+    "n": 300,
+    "repeats": 3,
+    "median_us": 21715.04,
+    "best_us": 20737.66
+  },
+  "simulate": {
+    "n": 100000,
+    "seconds": 1.522,
+    "calls_per_second": 65709
+  },
+  "python_startup": {
+    "runs": 20,
+    "median_ms": 408.2,
+    "best_ms": 345.7
+  },
+  "cli_check": {
+    "runs": 20,
+    "median_ms": 898.5,
+    "best_ms": 777.3
+  },
+  "mcp_check_call": {
+    "n": 500,
+    "median_ms": 2.349,
+    "p95_ms": 3.618
+  }
+}
