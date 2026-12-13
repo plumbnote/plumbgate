@@ -4,6 +4,10 @@
 
 [![CI](https://github.com/plumbnote/plumbgate/actions/workflows/ci.yml/badge.svg)](https://github.com/plumbnote/plumbgate/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/plumbnote/plumbgate?style=flat-square&color=76E2AD)](https://github.com/plumbnote/plumbgate/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-76E2AD?style=flat-square)](https://github.com/plumbnote/plumbgate/blob/main/LICENSE) ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-76E2AD?style=flat-square) ![Zero dependencies core](https://img.shields.io/badge/core-zero%20dependencies-76E2AD?style=flat-square)
 
+<!-- mcp-name: io.github.plumbnote/plumbgate -->
+
+**[Docs website](https://plumbnote.github.io/plumbgate/)** · [Quickstart](https://github.com/plumbnote/plumbgate/blob/main/docs/QUICKSTART.md) · [Connect your agent](https://github.com/plumbnote/plumbgate/blob/main/docs/CONNECT_YOUR_AGENT.md) · [Claude Code plugin](https://github.com/plumbnote/plumbgate/tree/main/plugins/plumbgate/) · [GitHub Action](https://github.com/plumbnote/plumbgate/blob/main/docs/GITHUB_ACTION.md) · [Examples](https://github.com/plumbnote/plumbgate/tree/main/examples/) · [Troubleshooting](https://github.com/plumbnote/plumbgate/blob/main/docs/TROUBLESHOOTING.md) · [Blog](https://plumbnote.github.io/plumbgate/blog/)
+
 PlumbGate decides, before an AI agent's tool call runs, whether it is allowed, denied or held for a human to approve that exact call, and keeps a tamper-evident log of every decision.
 
 ## Install
@@ -20,13 +24,13 @@ macOS / Linux:
 curl -fsSL https://raw.githubusercontent.com/plumbnote/plumbgate/main/install.sh | sh
 ```
 
-Or with pipx:
+Or from PyPI:
 
 ```sh
-pipx install "plumbgate[gui] @ https://github.com/plumbnote/plumbgate/archive/refs/tags/v1.2.0.zip"
+pip install "plumbgate[gui]"
 ```
 
-All three need Python 3.11+ and install the v1.2.0 release, which this README documents. Details and other options: [Install details](#install-details).
+All of them need Python 3.11+ and install the v1.2.0 release, which this README documents. Details and other options: [Install details](#install-details).
 
 ## First run
 
@@ -94,6 +98,11 @@ Tools (all read-only; there is deliberately no tool that approves, rejects or ca
 - `check_call`: what a policy decides for one exact call (allow, deny or held), and the rule that decided. Runs nothing.
 - `list_pending_approvals`: the calls waiting for a human in the approval queue.
 - `verify_audit`: checks the audit log's hash chain for tampering.
+- `get_reference`: the policy schema, the guides or an example policy, for clients that only support tools.
+
+The server also offers resources (`plumbgate://schema/policy`, `plumbgate://docs/writing-policies`, `plumbgate://docs/approvals`, `plumbgate://examples/{id}`), three prompts (`write_policy`, `review_pending_approvals`, `explain_decision`) and instructions on connect. Details: [docs/CONNECT_YOUR_AGENT.md](https://github.com/plumbnote/plumbgate/blob/main/docs/CONNECT_YOUR_AGENT.md).
+
+**Claude Code plugin** (server and skill in one step; needs [uv](https://docs.astral.sh/uv/)): `/plugin marketplace add plumbnote/plumbgate`, then `/plugin install plumbgate@plumbgate`. The server is also described for the MCP Registry as `io.github.plumbnote/plumbgate` ([server.json](https://github.com/plumbnote/plumbgate/blob/main/server.json)).
 
 Skill: `plumbgate skill install` copies the PlumbGate skill to `~/.claude/skills/plumbgate/` for Claude Code; for Claude.ai or Claude Desktop, zip the file `plumbgate skill path` prints and upload it as a skill there.
 
@@ -104,7 +113,9 @@ ChatGPT and Grok only connect to MCP servers on the internet, which PlumbGate do
 ## Next steps
 
 - Keep the demo's files (`plumbgate demo --dir demo-out`) and open them in the desktop app: `PLUMBGATE_HOME=demo-out plumbgate-gui` (PowerShell: `$env:PLUMBGATE_HOME='demo-out'; plumbgate-gui`).
-- Write a policy for your own tools: [Policy format](#policy-format), then `plumbgate check --policy <file> <action> --explain` and `plumbgate test`.
+- Write a policy for your own tools: [Writing policies](https://github.com/plumbnote/plumbgate/blob/main/docs/WRITING_POLICIES.md), then `plumbgate check --policy <file> <action> --explain` and `plumbgate test`.
+- Lost? `plumbgate guide` prints step-by-step tours of each screen; in the desktop app press **?**.
+- In CI: the [GitHub Action](https://github.com/plumbnote/plumbgate/blob/main/docs/GITHUB_ACTION.md), or `plumbgate test ... --format junit --out junit.xml` ([Reports](https://github.com/plumbnote/plumbgate/blob/main/docs/REPORTS.md)).
 - Put it in front of a real agent: the Python `Gate`, `plumbgate run`, or `plumbgate mcp-proxy` ([Agent integration](#agent-integration)).
 
 ## What it does
@@ -124,7 +135,7 @@ The one-line installers put PlumbGate into a private virtualenv (`%LOCALAPPDATA%
 
 Without `PLUMBGATE_SOURCE` the installers install release **v1.2.0** (set `PLUMBGATE_VERSION=<tag>` for another tag, or `PLUMBGATE_SOURCE=https://github.com/plumbnote/plumbgate/archive/refs/heads/main.zip` for the current `main`). To uninstall, delete the install folder (plus `~/.local/bin/plumbgate*` or the `%LOCALAPPDATA%\PlumbGate\bin` entry in your user PATH).
 
-Prefer pip? `pip install "plumbgate[gui] @ https://github.com/plumbnote/plumbgate/archive/refs/tags/v1.2.0.zip"`. A standalone Windows `.exe` of the desktop app is attached to each [release](https://github.com/plumbnote/plumbgate/releases); it does not include the `plumbgate` CLI (`run`, `mcp-proxy`, `approvals`), which needs the Python install.
+Prefer pip? `pip install "plumbgate[gui]"` (PyPI) or `pip install "plumbgate[gui] @ https://github.com/plumbnote/plumbgate/archive/refs/tags/v1.2.0.zip"` (GitHub). A standalone Windows `.exe` of the desktop app is attached to each [release](https://github.com/plumbnote/plumbgate/releases); it does not include the `plumbgate` CLI (`run`, `mcp-proxy`, `approvals`), which needs the Python install.
 
 ## Simulation vs enforcement
 
@@ -240,9 +251,17 @@ plumbgate/            core engine (stdlib only)
   audit.py            append-only hash-chained JSONL audit log, verify, query and export
   batch.py, diff.py   tool-call log simulator and policy diff
   cli.py              the `plumbgate` command
+  report.py           policy test reports: JSON, JUnit, Markdown, HTML
+  guide.py            guided tours (`plumbgate guide`, ? in the app)
+  updater.py          opt-out update check against GitHub releases
+  reference/          policy JSON Schema and guides served by the MCP server
   gui/                PySide6 desktop app (pages/, widgets/, resources/)
-policies/             example policy and its decision tests
-demo/, examples/      end-to-end demo (`python demo/run.py`), sample tool-call log, integration example
+examples/             runnable examples, each with a README (support-refunds is the example policy)
+demo/                 end-to-end demo (`python demo/run.py`) and a sample tool-call log
+docs/                 guides and the docs website (GitHub Pages), blog, benchmark
+plugins/, .claude-plugin/  Claude Code plugin and marketplace entry
+action.yml            the GitHub Action
+server.json           MCP Registry description
 tests/, tests_gui/    unittest core suite and offscreen pytest GUI suite
 scripts/              screenshot capture used for the README
 install.ps1, install.sh   one-line installers
@@ -266,15 +285,15 @@ Enforcement. `--queue` and `--audit` default to `queue.json` and `audit.jsonl` i
 
 ```sh
 # Run a command only if the policy permits it (exit: the command's own code once it ran; 1=denied, 4=held for approval, 2=bad input, 3=could not start it)
-plumbgate run --policy policies/support-refunds.json read_order --param order_id=A-1001 -- python -c "print('ok')"
+plumbgate run --policy examples/support-refunds/support-refunds.json read_order --param order_id=A-1001 -- python -c "print('ok')"
 
 # A held call prints its request id. Review it, then re-run the identical call (same params, same command) with the id:
-plumbgate run --policy policies/support-refunds.json refund_order --param order_id=A-1001 --param-json amount=40 -- ./refund.sh A-1001 40
+plumbgate run --policy examples/support-refunds/support-refunds.json refund_order --param order_id=A-1001 --param-json amount=40 -- ./refund.sh A-1001 40
 plumbgate approvals list
 plumbgate approvals approve <id> --reviewer alice --note "verified"
 plumbgate approvals reject  <id> --reviewer bob
 plumbgate approvals cancel  <id> --reviewer alice   # also revokes an unused approval
-plumbgate run --policy policies/support-refunds.json --approval-id <id> refund_order --param order_id=A-1001 --param-json amount=40 -- ./refund.sh A-1001 40
+plumbgate run --policy examples/support-refunds/support-refunds.json --approval-id <id> refund_order --param order_id=A-1001 --param-json amount=40 -- ./refund.sh A-1001 40
 
 # Audit log: verify the hash chain (exit 1 on any problem), export (jsonl, json, csv, md)
 plumbgate audit verify
@@ -311,11 +330,12 @@ Errors print one line on stderr, never a traceback. Pass `--debug` (before the s
 Simulation (nothing runs, nothing is queued or audited):
 
 ```sh
-plumbgate check --policy policies/support-refunds.json refund_order --param order_id=A-1001 --param-json amount=40   # exit 0=allow, 4=request_approval, 1=deny
-plumbgate test policies/support-refunds.tests.json                   # policy regression tests, exit 1 on any failure, 2 if the test file is bad
-plumbgate simulate --policy policies/support-refunds.json demo/calls.jsonl --fail-on deny   # replay a tool-call log
+plumbgate check --policy examples/support-refunds/support-refunds.json refund_order --param order_id=A-1001 --param-json amount=40   # exit 0=allow, 4=request_approval, 1=deny
+plumbgate test examples/support-refunds/support-refunds.tests.json                   # policy regression tests, exit 1 on any failure, 2 if the test file is bad
+plumbgate test examples/support-refunds/support-refunds.tests.json --format junit --out junit.xml   # reports: json, junit, md, html
+plumbgate simulate --policy examples/support-refunds/support-refunds.json demo/calls.jsonl --fail-on deny   # replay a tool-call log
 plumbgate diff old-policy.json new-policy.json --calls demo/calls.jsonl   # rule changes + calls whose decision changes
-plumbgate lint policies/support-refunds.json                          # rules that can never fire (conflicts)
+plumbgate lint examples/support-refunds/support-refunds.json                          # rules that can never fire (conflicts)
 ```
 
 Add `--explain` to `check` to see which rule decides and why each earlier rule for that action was skipped. It also warns when the deciding `allow` rule has no `params` schema (any parameters pass), and reminds you that under `run` an `allow` rule runs whatever command is passed after `--`. The decision and exit code do not change. When a `--param` string fails a number or boolean type check, `check` and `run` print a hint to use `--param-json`.
@@ -397,7 +417,7 @@ Query and export via the **Audit Trail** page, `plumbgate audit export`, or `Aud
 ```python
 from plumbgate import Policy, ApprovalQueue, AuditLog, Gate, ApprovalRequired, Denied
 
-gate = Gate(Policy.load("policies/support-refunds.json"), ApprovalQueue("queue.json"), AuditLog("audit.jsonl"))
+gate = Gate(Policy.load("examples/support-refunds/support-refunds.json"), ApprovalQueue("queue.json"), AuditLog("audit.jsonl"))
 
 @gate.guard("refund_order")
 def refund_order(order_id: str, amount: float):
@@ -413,7 +433,7 @@ except Denied as denied:                          # tool did not run
 refund_order(order_id="A-1001", amount=40, approval_id=request_id)   # after approval: runs once
 ```
 
-**Python: one dispatcher for any agent framework.** [`examples/agent_tool_loop.py`](https://github.com/plumbnote/plumbgate/blob/main/examples/agent_tool_loop.py) is a short runnable pattern: every tool call the model emits goes through `gate.execute(tool, name, arguments, approval_id=...)`, and holds and denials come back to the model as plain tool-result text.
+**Python: one dispatcher for any agent framework.** [`examples/agent-tool-loop/agent_tool_loop.py`](https://github.com/plumbnote/plumbgate/blob/main/examples/agent-tool-loop/agent_tool_loop.py) is a short runnable pattern: every tool call the model emits goes through `gate.execute(tool, name, arguments, approval_id=...)`, and holds and denials come back to the model as plain tool-result text.
 
 **Any language: wrap the command.** `plumbgate run ... <action> --param k=v -- <command>` runs the command only when the policy allows it, and binds an approval to that exact command line (see [CLI usage](#cli-usage) for what is and is not gated).
 
@@ -505,19 +525,23 @@ Build the standalone Windows desktop bundle (`dist/PlumbGate/PlumbGate.exe`) fro
 - **Regex `pattern` constraints** run with Python's `re`; write policies you trust, a pathological pattern can be slow.
 - **Windows executable signing**: `dist/PlumbGate/PlumbGate.exe` is unsigned, so SmartScreen may warn on first run. Each release also builds an MSIX for the Microsoft Store, which signs it ([docs/MICROSOFT_STORE.md](https://github.com/plumbnote/plumbgate/blob/main/docs/MICROSOFT_STORE.md)).
 - **Python versions**: core, CLI, demo and desktop GUI need **Python 3.11+** (CI: core on 3.11 to 3.13 on Ubuntu, plus 3.12 on Windows and macOS).
-- **PyPI**: not published yet (the publish workflow waits for a trusted-publisher registration); install from GitHub as shown above.
+- **PyPI**: published as [`plumbgate`](https://pypi.org/project/plumbgate/).
+- **Network**: no telemetry. The desktop app checks GitHub for a newer release at start-up (one request, nothing else sent); turn it off in Settings or with `PLUMBGATE_NO_UPDATE_CHECK=1`. See [docs/PRIVACY.md](https://github.com/plumbnote/plumbgate/blob/main/docs/PRIVACY.md).
 
 ## Roadmap
 
 - [x] Policy files, decision tests, approval queue, gate, audit export (0.x)
 - [x] **1.0.0**: native desktop app, Windows PyInstaller build, read-only provider sync
 - [x] **1.1.x**: one-line installers, `simulate` and `diff`, batch simulator, templates, undo/redo, command palette
-- [ ] **1.2.0 (prepared, unreleased)**: parameter constraints, atomic single-use approvals with expiry and cancel, hash-chained audit log, real end-to-end demo, MCP stdio proxy, adversarial test suite
-- [ ] Microsoft Store (MSIX) package; PyPI release; MCP proxy verified against common clients
+- [x] **1.2.0**: parameter constraints, atomic single-use approvals with expiry and cancel, hash-chained audit log, real end-to-end demo, MCP stdio proxy, adversarial test suite, PyPI release
+- [ ] Next: policy test reports, GitHub Action, MCP resources and prompts, Claude Code plugin, docs website, guided tours, update check
+- [ ] Microsoft Store (MSIX) package; MCP proxy verified against common clients
+
+Full roadmap: [ROADMAP.md](https://github.com/plumbnote/plumbgate/blob/main/ROADMAP.md).
 
 ## Contributing
 
-Contributions are welcome: see [CONTRIBUTING.md](https://github.com/plumbnote/plumbgate/blob/main/CONTRIBUTING.md) and report vulnerabilities via [SECURITY.md](https://github.com/plumbnote/plumbgate/blob/main/SECURITY.md).
+Contributions are welcome: see [CONTRIBUTING.md](https://github.com/plumbnote/plumbgate/blob/main/CONTRIBUTING.md) and the [Code of Conduct](https://github.com/plumbnote/plumbgate/blob/main/CODE_OF_CONDUCT.md), get help via [SUPPORT.md](https://github.com/plumbnote/plumbgate/blob/main/SUPPORT.md), and report vulnerabilities via [SECURITY.md](https://github.com/plumbnote/plumbgate/blob/main/SECURITY.md).
 
 ## More from Plumbnote
 

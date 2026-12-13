@@ -32,6 +32,13 @@ python demo/run.py                                   # end-to-end demo, must exi
 On PowerShell use `$env:QT_QPA_PLATFORM = "offscreen"` before `pytest`.
 GUI tests set `PLUMBGATE_HOME` and `PLUMBNOTE_HOME` to temporary directories; keep new tests off your real home directory.
 
+`tests/test_examples.py` runs every command in `examples/*/README.md`, and `tests/test_docs_commands.py` checks that every `plumbgate` command and flag in `README.md` and `docs/` exists. Change a command or flag and the docs together.
+
+## Docs site and benchmark
+
+`docs/` is the GitHub Pages site (Jekyll, built by `.github/workflows/pages.yml`). Blog posts go in `docs/_posts/YYYY-MM-DD-title.md`.
+Benchmark numbers in `docs/BENCHMARK.md` must come from a real run: `python scripts/benchmark.py --out docs/benchmark/DATE-OS.json`, with the machine stated.
+
 ## Workflow
 
 1. Branch from `main` (`feat/...`, `fix/...`, `docs/...`). Do not push to `main`.

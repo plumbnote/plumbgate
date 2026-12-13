@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Reports:** `plumbgate test` takes several test files and writes `--format text|json|junit|md|html` (repeatable) to stdout or `--out FILE|DIR`. JUnit has one `<testcase>` per policy test. See `docs/REPORTS.md`.
+- **GitHub Action** (`action.yml`): installs PlumbGate from PyPI, lints policies, runs policy tests and `check` lines, writes the job summary and reports, and can comment on the pull request. A held call keeps exit code `4`. See `docs/GITHUB_ACTION.md`.
+- **MCP server:** resources (policy schema, guides, example policies), prompts (`write_policy`, `review_pending_approvals`, `explain_decision`), `instructions` in the initialize reply, and a `get_reference` tool. The MCP proxy is unchanged.
+- **MCP Registry and Claude Code plugin:** `server.json` (`io.github.plumbnote/plumbgate`), the `mcp-name` marker in the README, and a plugin plus marketplace (`/plugin marketplace add plumbnote/plumbgate`).
+- **Guided tours:** press `?` or F1 in the desktop app; `plumbgate guide [topic]` prints the same steps.
+- **Update check:** `plumbgate update-check`, and a background check at app start-up that asks the GitHub releases API once and sends nothing else. Turn it off in Settings or with `PLUMBGATE_NO_UPDATE_CHECK=1`. See `docs/PRIVACY.md`.
+- **Docs and site:** quick start, connect your agent, writing policies, approvals, troubleshooting, reports, privacy and benchmark guides in `docs/`, published as a GitHub Pages site with a blog.
+- `SUPPORT.md`, `ROADMAP.md`, `CODE_OF_CONDUCT.md`, `.github/CODEOWNERS` and a question issue template.
+
+### Changed
+
+- `policies/` moved to `examples/support-refunds/`; every example now lives in its own folder under `examples/` with a README and the exact command to run.
+
 ## [1.2.0] - Unreleased
 
 In short: parameter constraints in policies, atomic single-use approvals that expire and can be revoked, a hash-chained audit log, `plumbgate run` bound to the exact command line, a default-deny MCP proxy, an MCP server and Claude skill, and suite-wide exit codes (held is `4`, denied `1`). Read "Upgrade notes" and the **(breaking)** items before upgrading.
