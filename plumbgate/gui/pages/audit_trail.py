@@ -100,10 +100,11 @@ class AuditTrailPage(QWidget):
 
     def _build(self) -> None:
         root = QVBoxLayout(self)
-        root.setContentsMargins(16, 16, 16, 16)
+        root.setContentsMargins(24, 20, 24, 16)
         root.setSpacing(8)
         title = QLabel("Audit Trail")
         title.setObjectName("sectionTitle")
+        title.setProperty("role", "pageTitle")
         root.addWidget(title)
         self.banner = Banner()
         root.addWidget(self.banner)
@@ -158,6 +159,7 @@ class AuditTrailPage(QWidget):
 
         self.providers_strip = QLabel("Providers: none configured (~/.plumbnote/providers.json)")
         self.providers_strip.setObjectName("providersStrip")
+        self.providers_strip.setProperty("role", "muted")
         self.providers_strip.setWordWrap(True)
         self.providers_strip.setToolTip("Read-only provider names and models. Secrets are never shown.")
         root.addWidget(self.providers_strip)
@@ -167,6 +169,7 @@ class AuditTrailPage(QWidget):
             "Every decision, approval request, and review is recorded here by the gate or the CLI "
             "(python -m plumbgate run ... --audit audit.jsonl). Events appear as soon as they happen.",
             object_name="auditEmpty",
+            icon="list-checks",
         )
         self.empty_state.finish()
         root.addWidget(self.empty_state)

@@ -14,6 +14,8 @@ from PySide6.QtWidgets import QApplication
 from plumbgate.gui.context import GuiContext
 from plumbgate.gui.icons import app_icon
 from plumbgate.gui.main_window import MainWindow
+from plumbgate.gui.theme import install_fonts
+from plumbnote_common.qt import watch_system_theme
 
 
 def _data_dir_from_argv(argv: list[str]) -> Path | None:
@@ -43,7 +45,9 @@ def main(argv: list[str] | None = None) -> int:
     app.setApplicationName("PlumbGate")
     app.setOrganizationName("Plumbnote")
     app.setWindowIcon(app_icon())
-    window = MainWindow(GuiContext(data_dir=data_dir))
+    install_fonts(app)  # bundled Inter and JetBrains Mono, registered before any widget measures text
+    ctx = GuiContext(data_dir=data_dir)
+    window = MainWindow(ctx)  # applies the theme before it builds its widgets
     if selftest:
         window.show_page(0)
         app.processEvents()
@@ -52,6 +56,8 @@ def main(argv: list[str] | None = None) -> int:
         app.processEvents()
         return 0
     window.show()
+    # "System" follows the OS live when it switches between dark and light.
+    watch_system_theme(app, lambda: ctx.theme_preference() == "system" and ctx.set_theme_preference("system"))
     window.start_update_check()  # background thread; off in Settings or with PLUMBGATE_NO_UPDATE_CHECK
     app._plumbgate_window = window  # type: ignore[attr-defined]
     if existing is None:

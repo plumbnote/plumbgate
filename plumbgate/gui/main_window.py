@@ -7,6 +7,7 @@ import threading
 from PySide6.QtCore import QByteArray, Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
+    QFrame,
     QHBoxLayout,
     QLabel,
     QMainWindow,
@@ -24,7 +25,8 @@ from plumbgate.gui.pages.approval_queue import ApprovalQueuePage
 from plumbgate.gui.pages.audit_trail import AuditTrailPage
 from plumbgate.gui.pages.policy_studio import PolicyStudioPage
 from plumbgate.gui.pages.settings_page import SettingsPage
-from plumbgate.gui.theme import apply_theme
+from plumbgate.gui.theme import apply_theme, current_tokens
+from plumbgate.gui.widgets.empty_state import EmptyState
 
 
 class NavButton(QPushButton):
@@ -35,16 +37,18 @@ class NavButton(QPushButton):
         self.kind = kind
         self.setAccessibleName(text)  # the button itself has no text; the label child carries it
         self.setObjectName(object_name)
-        self.setProperty("nav", "true")
+        self.setProperty("navItem", True)
+        self.setProperty("active", False)
         self.setCheckable(True)
+        self.toggled.connect(self._mark_active)
         self.setCursor(Qt.PointingHandCursor)
-        self.setMinimumHeight(36)
+        self.setMinimumHeight(32)
         row = QHBoxLayout(self)
         row.setContentsMargins(10, 4, 8, 4)
         row.setSpacing(8)
         self.icon_label = QLabel()
         self.icon_label.setObjectName("navIcon")
-        self.icon_label.setFixedSize(18, 18)
+        self.icon_label.setFixedSize(16, 16)
         self.icon_label.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self.text_label = QLabel(text)
         self.text_label.setObjectName("navLabel")
@@ -59,10 +63,15 @@ class NavButton(QPushButton):
             self.badge.setAttribute(Qt.WA_TransparentForMouseEvents, True)
             self.badge.hide()
             row.addWidget(self.badge)
-        self.set_icon_color("#d5efe8")
+        self.set_icon_color(current_tokens().text_muted)
+
+    def _mark_active(self, checked: bool) -> None:
+        self.setProperty("active", checked)
+        self.style().unpolish(self)
+        self.style().polish(self)
 
     def set_icon_color(self, color: str) -> None:
-        pixmap = nav_icon(self.kind, color).pixmap(18, 18)
+        pixmap = nav_icon(self.kind, color).pixmap(16, 16)
         self.icon_label.setPixmap(pixmap)
 
     def set_badge(self, count: int) -> None:
@@ -88,8 +97,8 @@ class MainWindow(QMainWindow):
         self.setWindowIcon(app_icon())
         self.setMinimumSize(1000, 640)
         self.resize(1200, 760)
+        apply_theme(self._app(), ctx.resolved_theme())  # before the widgets exist: each is polished once
         self._build()
-        apply_theme(self._app(), ctx.resolved_theme())
         self._sync_nav_icons(ctx.resolved_theme())
         self.ctx.theme_changed.connect(self._sync_nav_icons)
         self._restore_geometry()
@@ -106,9 +115,11 @@ class MainWindow(QMainWindow):
         self.update_thread: threading.Thread | None = None  # app.main starts it after show()
 
     def _sync_nav_icons(self, mode: str) -> None:
-        color = "#1c2838" if mode == "light" else "#d5efe8"
+        t = current_tokens()
         for button in self._nav_buttons:
-            button.set_icon_color(color)
+            button.set_icon_color(t.accent if button.isChecked() else t.text_muted)
+        for empty in self.findChildren(EmptyState):
+            empty.set_icon_color(t.text_muted)
 
     def _app(self):
         from PySide6.QtWidgets import QApplication
@@ -123,19 +134,19 @@ class MainWindow(QMainWindow):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
-        sidebar = QWidget()
+        sidebar = QFrame()
         sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(220)
+        sidebar.setFixedWidth(208)
         side = QVBoxLayout(sidebar)
         side.setContentsMargins(12, 16, 12, 12)
-        side.setSpacing(6)
+        side.setSpacing(2)
         brand = QLabel("PlumbGate")
-        brand.setObjectName("brand")
+        brand.setObjectName("brandTitle")
         tag = QLabel("Tool-call gate")
-        tag.setObjectName("brandTag")
+        tag.setObjectName("brandSubtitle")
         side.addWidget(brand)
         side.addWidget(tag)
-        side.addSpacing(8)
+        side.addSpacing(16)
 
         self.nav_policy = NavButton("Policy Studio", "policy", "navPolicyStudio")
         self.nav_queue = NavButton("Approval Queue", "queue", "navApprovalQueue", badge=True)
@@ -177,7 +188,7 @@ class MainWindow(QMainWindow):
         self.status_update.setObjectName("statusUpdate")
         self.status_update.setOpenExternalLinks(True)
         self.status_update.hide()
-        help_hint = QLabel("Press ? for a guided tour")
+        help_hint = QLabel("?  Guided tour    Ctrl+K  Commands")
         help_hint.setObjectName("statusHelpHint")
         status.addWidget(self.status_dir, 1)
         status.addPermanentWidget(self.status_update)
@@ -190,6 +201,7 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentIndex(index)
         for button_index, button in enumerate(self._nav_buttons):
             button.setChecked(button_index == index)
+        self._sync_nav_icons("")
         page = self._pages[index]
         refresh = getattr(page, "refresh", None)
         if callable(refresh):

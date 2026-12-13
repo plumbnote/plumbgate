@@ -38,12 +38,11 @@ from plumbgate.gui.persist import bind_splitter
 from plumbgate.gui.templates_dialog import TemplateGallery
 from plumbgate.templates import Template, get_template
 from plumbgate.gui.widgets.banner import Banner
+from plumbgate.gui.theme import current_tokens
 from plumbgate.gui.widgets.empty_state import EmptyState
 from plumbgate.gui.widgets.risk_badge import RiskBadge
 
 _DECISIONS = ("allow", "request_approval", "deny")
-_PASS_COLOR = QColor("#1f7a4d")
-_FAIL_COLOR = QColor("#a33b32")
 _ROW_TONE = Qt.UserRole + 1
 _HISTORY_LIMIT = 200
 
@@ -74,9 +73,10 @@ class ToneDelegate(QStyledItemDelegate):
         if tone not in {"pass", "fail"}:
             super().paint(painter, option, index)
             return
+        t = current_tokens()
         painter.save()
-        painter.fillRect(option.rect, _PASS_COLOR if tone == "pass" else _FAIL_COLOR)
-        painter.setPen(QColor("#ffffff"))
+        painter.fillRect(option.rect, QColor(t.success_soft if tone == "pass" else t.danger_soft))
+        painter.setPen(QColor(t.success if tone == "pass" else t.danger))
         text = index.data(Qt.DisplayRole) or ""
         painter.drawText(
             option.rect.adjusted(6, 0, -6, 0),
@@ -120,11 +120,12 @@ class PolicyStudioPage(QWidget):
 
     def _build(self) -> None:
         root = QVBoxLayout(self)
-        root.setContentsMargins(16, 16, 16, 16)
+        root.setContentsMargins(24, 20, 24, 16)
         root.setSpacing(8)
 
         title = QLabel("Policy Studio")
         title.setObjectName("sectionTitle")
+        title.setProperty("role", "pageTitle")
         root.addWidget(title)
 
         self.banner = Banner()
@@ -134,11 +135,11 @@ class PolicyStudioPage(QWidget):
         self.btn_new = _button("New", "btnNew", "Create a policy. Unlisted actions stay deny.")
         self.btn_open = _button("Open", "btnOpen", "Open a policy file (Ctrl+O)")
         self.btn_save = _button("Save", "btnSave", "Save the policy (Ctrl+S)")
-        self.btn_save_as = _button("Save As", "btnSaveAs", "Save a copy of the policy")
+        self.btn_save_as = _button("Save as", "btnSaveAs", "Save a copy of the policy")
         self.btn_templates = _button("Templates…", "btnTemplates", "Start from a ready-made policy")
         self.btn_save.setObjectName("btnSave")
         for button in (self.btn_save,):
-            button.setProperty("role", "primary")
+            button.setProperty("variant", "primary")
         self.policy_picker = QComboBox()
         self.policy_picker.setObjectName("policyPicker")
         self.policy_picker.setToolTip("Policy files in the data directory")
@@ -219,6 +220,7 @@ class PolicyStudioPage(QWidget):
             "Unlisted actions are always denied, so an empty policy blocks everything. "
             "Start from a template, or add your first rule.",
             object_name="rulesEmpty",
+            icon="scroll-text",
         )
         self.empty_rules.add_button("Browse templates…", "btnEmptyTemplates", self.browse_templates, primary=True)
         self.empty_rules.add_button("Add first rule", "btnEmptyAddRule", self._add_rule_clicked)
@@ -233,9 +235,11 @@ class PolicyStudioPage(QWidget):
         self.rule_table.setSelectionBehavior(QTableWidget.SelectRows)
         self.rule_table.setSelectionMode(QTableWidget.SingleSelection)
         self.rule_table.verticalHeader().setVisible(False)
-        self.rule_table.verticalHeader().setDefaultSectionSize(28)
-        self.rule_table.setMinimumHeight(132)
+        self.rule_table.verticalHeader().setDefaultSectionSize(36)  # room for the decision combo
+        self.rule_table.horizontalHeader().setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        self.rule_table.setMinimumHeight(156)
         self.rule_table.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.rule_table.setColumnWidth(0, 180)
         self.rule_table.setColumnWidth(1, 168)
         layout.addWidget(self.rule_table, 1)
 
@@ -325,6 +329,8 @@ class PolicyStudioPage(QWidget):
         self.case_table.horizontalHeader().setStretchLastSection(True)
         self.case_table.setSelectionBehavior(QTableWidget.SelectRows)
         self.case_table.verticalHeader().setVisible(False)
+        self.case_table.verticalHeader().setDefaultSectionSize(32)  # room for the expect combo
+        self.case_table.horizontalHeader().setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self.case_table.setItemDelegate(ToneDelegate(self.case_table))
         layout.addWidget(self.case_table, 1)
         buttons = QHBoxLayout()
@@ -720,15 +726,9 @@ class PolicyStudioPage(QWidget):
         self.rule_table.setItem(row, 3, QTableWidgetItem(match_text))
 
     def _paint_decision(self, combo: QComboBox) -> None:
-        colors = {
-            "allow": ("#14362c", "#8ee0c2"),
-            "request_approval": ("#3d3214", "#f0d59a"),
-            "deny": ("#3d1e1c", "#f3b7b0"),
-        }
-        background, foreground = colors.get(combo.currentText(), ("#243044", "#e7ecf3"))
-        combo.setStyleSheet(
-            f"QComboBox {{ background: {background}; color: {foreground}; padding: 2px 6px; }}"
-        )
+        combo.setProperty("decision", combo.currentText())  # tinted by the theme (QComboBox[decision=...])
+        combo.style().unpolish(combo)
+        combo.style().polish(combo)
 
     def _on_rules_changed(self, *_args) -> None:
         if self._syncing:
@@ -967,7 +967,9 @@ class PolicyStudioPage(QWidget):
             self.case_table.removeRow(row)
 
     def _paint_result(self, row: int, passed: bool, text: str) -> None:
-        color = _PASS_COLOR if passed else _FAIL_COLOR
+        t = current_tokens()
+        color = QColor(t.success_soft if passed else t.danger_soft)
+        ink = QColor(t.success if passed else t.danger)
         item = self.case_table.item(row, 3)
         if item is None:
             item = QTableWidgetItem()
@@ -975,12 +977,12 @@ class PolicyStudioPage(QWidget):
         item.setText(text)
         item.setData(_ROW_TONE, "pass" if passed else "fail")
         item.setBackground(color)
-        item.setForeground(QColor("#ffffff"))
+        item.setForeground(ink)
         for column in range(3):
             other = self.case_table.item(row, column)
             if other is None:
                 continue
             other.setData(_ROW_TONE, "pass" if passed else "fail")
             other.setBackground(color)
-            other.setForeground(QColor("#ffffff"))
+            other.setForeground(ink)
         self.case_table.viewport().update()

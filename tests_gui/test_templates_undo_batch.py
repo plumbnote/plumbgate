@@ -125,8 +125,9 @@ def test_audit_and_queue_empty_states(ctx, qapp):
 
     queue = ApprovalQueuePage(ctx)
     queue.show()
-    empty = queue.findChild(QLabel, "emptyState")
-    assert empty.isVisible() and "request_approval" in empty.text()
+    empty = queue.findChild(object, "queueEmpty")
+    assert empty.isVisible() and "request_approval" in empty.hint.text()
+    assert not queue.queue_table.isVisible() and not queue.detail_panel.isVisible()
 
 
 # ---- undo / redo -----------------------------------------------------------------------

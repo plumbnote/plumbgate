@@ -20,6 +20,8 @@ try {
 
     Write-Host "[PlumbGate] Installing package with [gui,dev] extras..."
     & $Python -m pip install --upgrade pip
+    # TODO before release: pin plumbnote-common==0.2.0 from PyPI once it is published, then drop this line.
+    & $Python -m pip install "plumbnote-common[qt] @ git+https://github.com/plumbnote/plumbnote-common@feat/design-system"
     & $Python -m pip install -e ".[gui,dev]"
 
     Write-Host "[PlumbGate] Running core unittest suite..."

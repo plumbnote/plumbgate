@@ -28,6 +28,7 @@ from plumbgate.gui.context import GuiContext
 from plumbgate.gui.persist import bind_splitter
 from plumbgate.gui.health import json_warning
 from plumbgate.gui.widgets.banner import Banner
+from plumbgate.gui.widgets.empty_state import EmptyState
 from plumbgate.gui.widgets.risk_badge import RiskBadge
 
 
@@ -67,10 +68,11 @@ class ApprovalQueuePage(QWidget):
 
     def _build(self) -> None:
         root = QVBoxLayout(self)
-        root.setContentsMargins(16, 16, 16, 16)
+        root.setContentsMargins(24, 20, 24, 16)
         root.setSpacing(8)
         title = QLabel("Approval Queue")
         title.setObjectName("sectionTitle")
+        title.setProperty("role", "pageTitle")
         root.addWidget(title)
         mode = QLabel(
             "Live enforcement: approving here releases one real agent call, exactly as shown, once."
@@ -106,27 +108,33 @@ class ApprovalQueuePage(QWidget):
         header = self.queue_table.horizontalHeader()
         header.setSectionResizeMode(2, QHeaderView.Stretch)  # the id gets the spare width, not the Risk chip
         header.setSectionResizeMode(3, QHeaderView.ResizeToContents)
-        header.setSectionResizeMode(4, QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(4, QHeaderView.Fixed)
+        self.queue_table.setColumnWidth(4, 96)  # the risk chip is a cell widget: size the column for it
         self.queue_table.setSelectionBehavior(QTableWidget.SelectRows)
         self.queue_table.setSelectionMode(QTableWidget.SingleSelection)
         self.queue_table.verticalHeader().setVisible(False)
-        self.queue_table.verticalHeader().setDefaultSectionSize(32)
+        self.queue_table.verticalHeader().setDefaultSectionSize(36)
+        self.queue_table.horizontalHeader().setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self.queue_table.setEditTriggers(QTableWidget.NoEditTriggers)
-        self.empty_state = QLabel(
-            "No requests in this view. When an agent calls a tool that your policy marks "
-            "request_approval, it waits here for a reviewer. Try Policy Studio to define one."
+        self.empty_state = EmptyState(
+            "Nothing waiting for review",
+            "When an agent calls a tool that your policy marks request_approval, the call waits "
+            "here for a reviewer. Define one in Policy Studio.",
+            object_name="queueEmpty",
+            icon="inbox",
         )
-        self.empty_state.setObjectName("emptyState")
-        self.empty_state.setWordWrap(True)
+        self.empty_state.finish()
         left_layout.addWidget(self.queue_table, 1)
-        left_layout.addWidget(self.empty_state)
+        left_layout.addWidget(self.empty_state, 1)
         splitter.addWidget(left)
 
         detail = QWidget()
+        self.detail_panel = detail
         detail_layout = QVBoxLayout(detail)
         detail_layout.setContentsMargins(8, 0, 0, 0)
         self.detail_action = QLabel("Select a request")
         self.detail_action.setObjectName("detailAction")
+        self.detail_action.setProperty("role", "emptyTitle")  # subhead: the action under review
         self.detail_action.setWordWrap(True)
         detail_layout.addWidget(self.detail_action)
 
@@ -191,11 +199,11 @@ class ApprovalQueuePage(QWidget):
         actions = QHBoxLayout()
         self.btn_approve = QPushButton("Approve")
         self.btn_approve.setObjectName("btnApprove")
-        self.btn_approve.setProperty("role", "primary")
+        self.btn_approve.setProperty("variant", "primary")
         self.btn_approve.setToolTip("Approve the selected pending request")
         self.btn_reject = QPushButton("Reject")
         self.btn_reject.setObjectName("btnReject")
-        self.btn_reject.setProperty("role", "danger")
+        self.btn_reject.setProperty("variant", "danger")
         self.btn_reject.setToolTip("Reject the selected pending request")
         self.btn_cancel = QPushButton("Cancel / revoke")
         self.btn_cancel.setObjectName("btnCancel")
@@ -208,6 +216,8 @@ class ApprovalQueuePage(QWidget):
         splitter.addWidget(detail)
         splitter.setStretchFactor(0, 3)
         splitter.setStretchFactor(1, 2)
+        if not self.ctx.splitter_state("queue"):
+            splitter.setSizes([640, 420])
         root.addWidget(splitter, 1)
 
         self.status_filter.currentIndexChanged.connect(lambda _i: self.refresh(force=True))
@@ -335,7 +345,8 @@ class ApprovalQueuePage(QWidget):
         risk = assess(request.action, params)
         self.detail_action.setText(request.action)
         self.detail_id.setText(request.id)
-        self.detail_requested.setText(request.requested_at or "—")
+        self.detail_requested.setText(_short_ts(request.requested_at) if request.requested_at else "—")
+        self.detail_requested.setToolTip(request.requested_at or "")
         self.detail_status.setText(request.status)
         open_request = request.status in ("pending", "approved")
         self.detail_status.setToolTip(
@@ -369,6 +380,8 @@ class ApprovalQueuePage(QWidget):
     def _update_empty(self) -> None:
         empty = self.queue_table.rowCount() == 0
         self.empty_state.setVisible(empty)
+        self.queue_table.setVisible(not empty)
+        self.detail_panel.setVisible(not empty)  # no blank form and no "low" chip for nothing
 
     def _on_reviewer_changed(self, text: str) -> None:
         self.ctx.set_reviewer(text.strip())
