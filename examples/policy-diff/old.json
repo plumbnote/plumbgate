@@ -1,0 +1,9 @@
+{
+  "name": "refunds-v1",
+  "default": "deny",
+  "rules": [
+    {"action": "read_order", "decision": "allow", "params": {"order_id": {"type": "string"}}},
+    {"action": "refund_order", "decision": "allow",
+     "params": {"order_id": {"type": "string"}, "amount": {"type": "number", "min": 0.01, "max": 500}}}
+  ]
+}

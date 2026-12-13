@@ -1,0 +1,12 @@
+{
+  "name": "refunds-v2",
+  "default": "deny",
+  "rules": [
+    {"action": "read_order", "decision": "allow", "params": {"order_id": {"type": "string"}}},
+    {"action": "refund_order", "decision": "request_approval", "reason": "EUR refunds need review",
+     "match": {"currency": "EUR"}},
+    {"action": "refund_order", "decision": "allow",
+     "params": {"order_id": {"type": "string"}, "amount": {"type": "number", "min": 0.01, "max": 50}}},
+    {"action": "delete_order", "decision": "deny", "reason": "agents never delete orders"}
+  ]
+}

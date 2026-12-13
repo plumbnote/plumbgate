@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from plumbgate import cli  # noqa: E402
 from plumbgate.cli import main  # noqa: E402
 
-POLICY = Path(__file__).resolve().parents[1] / "policies" / "support-refunds.json"
+POLICY = Path(__file__).resolve().parents[1] / "examples" / "support-refunds" / "support-refunds.json"
 
 
 class ExitCodeTests(unittest.TestCase):
@@ -102,7 +102,7 @@ class ExitCodeTests(unittest.TestCase):
         proxy = subprocess.run(
             [sys.executable, "-m", "plumbgate", "mcp-proxy", "--policy", str(POLICY), "--queue", str(self.tmp / "q.json"),
              "--audit", str(self.tmp / "a.jsonl"), "--", str(self.tmp / "no-such-server")],
-            input=b"", capture_output=True, cwd=str(POLICY.parents[1]), timeout=60)
+            input=b"", capture_output=True, cwd=str(POLICY.parents[2]), timeout=60)
         self.assertEqual(proxy.returncode, 3)
         self.assertIn(b"cannot start the MCP server", proxy.stderr)
         self.assertNotIn(b"Traceback", proxy.stderr)

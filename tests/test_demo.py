@@ -53,7 +53,7 @@ class TestDemo(unittest.TestCase):
             self.assertEqual(json.loads((Path(tmp) / "policies" / "support-desk-demo.json").read_text(encoding="utf-8"))["default"], "deny")
 
     def test_integration_example_runs(self):
-        result = self.run_demo([str(REPO / "examples" / "agent_tool_loop.py")])
+        result = self.run_demo([str(REPO / "examples" / "agent-tool-loop" / "agent_tool_loop.py")])
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("(stub) email sent to customer@example.com", result.stdout)
 

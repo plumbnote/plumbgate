@@ -1,0 +1,5 @@
+{"action": "read_order", "params": {"order_id": "A-1001"}}
+{"action": "refund_order", "params": {"order_id": "A-1001", "amount": 20}}
+{"action": "refund_order", "params": {"order_id": "A-1002", "amount": 200}}
+{"action": "delete_order", "params": {"order_id": "A-1003"}}
+{"action": "refund_order", "params": {"order_id": "A-1004", "amount": 30, "currency": "EUR"}}
