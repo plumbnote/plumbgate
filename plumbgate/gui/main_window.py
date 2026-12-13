@@ -93,7 +93,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.ctx = ctx
         self.setObjectName("mainWindow")
-        self.setWindowTitle("PlumbGate")
+        self.setWindowTitle(f"PlumbGate {plumbgate.__version__}")
         self.setWindowIcon(app_icon())
         self.setMinimumSize(1000, 640)
         self.resize(1200, 760)
@@ -188,11 +188,20 @@ class MainWindow(QMainWindow):
         self.status_update.setObjectName("statusUpdate")
         self.status_update.setOpenExternalLinks(True)
         self.status_update.hide()
-        help_hint = QLabel("?  Guided tour    Ctrl+K  Commands")
-        help_hint.setObjectName("statusHelpHint")
+        self.btn_guide = QPushButton("?  Guided tour")
+        self.btn_guide.setObjectName("statusGuideBtn")
+        self.btn_guide.setProperty("variant", "link")
+        self.btn_guide.setToolTip("Open the guided tour of this screen (F1 or ?)")
+        self.btn_guide.clicked.connect(lambda: self.open_guide())
+        self.btn_commands = QPushButton("Ctrl+K  Commands")
+        self.btn_commands.setObjectName("statusCommandsBtn")
+        self.btn_commands.setProperty("variant", "link")
+        self.btn_commands.setToolTip("Open the command palette (Ctrl+K)")
+        self.btn_commands.clicked.connect(lambda: self.open_palette())
         status.addWidget(self.status_dir, 1)
         status.addPermanentWidget(self.status_update)
-        status.addPermanentWidget(help_hint)
+        status.addPermanentWidget(self.btn_guide)
+        status.addPermanentWidget(self.btn_commands)
         status.addPermanentWidget(self.status_version)
 
     def show_page(self, index: int) -> None:
@@ -245,6 +254,13 @@ class MainWindow(QMainWindow):
         self.shortcut_help.setObjectName("shortcutHelp")
         self.shortcut_help.setContext(Qt.WindowShortcut)
         self.shortcut_help.activated.connect(self.open_guide)
+
+    def open_guide_on_first_run(self):
+        """Open the guided tour once, the first time the app starts with this data directory."""
+        if self.ctx.guide_shown():
+            return None
+        self.ctx.set_guide_shown()
+        return self.open_guide()
 
     def open_guide(self, tour: str | None = None):
         """Show the guided tour for the current screen (or `tour`)."""

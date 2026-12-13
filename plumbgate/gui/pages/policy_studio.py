@@ -114,6 +114,7 @@ class PolicyStudioPage(QWidget):
         self._history: list[dict] = []
         self._hist_index = -1
         self._last_kind = ""
+        self._gallery_open = False
         self._build()
         self._install_undo_shortcuts()
         self.new_policy()
@@ -126,10 +127,14 @@ class PolicyStudioPage(QWidget):
         title = QLabel("Policy Studio")
         title.setObjectName("sectionTitle")
         title.setProperty("role", "pageTitle")
-        root.addWidget(title)
-
+        # The banner sits beside the title: this page is dense, and its reserved slot there costs
+        # no extra height while still keeping the toolbar still when a message clears.
+        header = QHBoxLayout()
+        header.setSpacing(16)
+        header.addWidget(title)
         self.banner = Banner()
-        root.addWidget(self.banner)
+        header.addWidget(self.banner, 1)
+        root.addLayout(header)
 
         toolbar = QHBoxLayout()
         self.btn_new = _button("New", "btnNew", "Create a policy. Unlisted actions stay deny.")
@@ -197,6 +202,7 @@ class PolicyStudioPage(QWidget):
         self.btn_down.clicked.connect(lambda: self._move_rule(1))
         self.validation_list.itemClicked.connect(self._on_issue_clicked)
         self.btn_simulate.clicked.connect(self.simulate)
+        self.btn_test_call.clicked.connect(self.send_test_call)
         self.btn_add_case.clicked.connect(lambda: self._add_case())
         self.btn_remove_case.clicked.connect(self._remove_case)
         self.btn_run_cases.clicked.connect(self.run_cases_clicked)
@@ -297,6 +303,14 @@ class PolicyStudioPage(QWidget):
         self.sim_params.setToolTip("Params as a JSON object")
         self.sim_params.setMaximumHeight(72)
         self.btn_simulate = _button("Simulate", "btnSimulate", "Evaluate this action immediately")
+        self.btn_test_call = _button(
+            "Send as test call", "btnSendTestCall",
+            "Send this action through the real gate: a request_approval call waits in the Approval "
+            "Queue and every decision is audited. Nothing runs; the call is marked test_call.",
+        )
+        sim_buttons = QHBoxLayout()
+        sim_buttons.addWidget(self.btn_simulate, 1)
+        sim_buttons.addWidget(self.btn_test_call)
         result = QHBoxLayout()
         self.sim_decision = QLabel("—")
         self.sim_decision.setObjectName("simDecision")
@@ -315,7 +329,7 @@ class PolicyStudioPage(QWidget):
         self.sim_reason.setWordWrap(True)
         layout.addWidget(self.sim_action)
         layout.addWidget(self.sim_params, 1)
-        layout.addWidget(self.btn_simulate)
+        layout.addLayout(sim_buttons)
         layout.addLayout(result)
         layout.addWidget(self.sim_reason)
         return box
@@ -432,7 +446,40 @@ class PolicyStudioPage(QWidget):
                 return data
         return self._dict_from_table()
 
+    def send_test_call(self) -> None:
+        """Send the simulator's action through a real gate (queue + audit), not a fake row."""
+        from plumbgate.gui.test_call import send_test_call
+
+        call = self._sim_call()
+        if call is None:
+            return
+        action, params, policy = call
+        self.simulate()
+        try:
+            result = send_test_call(self.ctx, policy, action, params)
+        except Exception as exc:  # e.g. the queue or audit file cannot be written
+            self.banner.show_warning(f"Could not send the test call: {exc}")
+            return
+        self.banner.show_info(result.summary())
+
     def simulate(self) -> None:
+        call = self._sim_call()
+        if call is None:
+            return
+        action, params, policy = call
+        decision = policy.evaluate(action, params)
+        risk = assess(action, params)
+        self.sim_decision.setText(decision.decision)
+        self.sim_reason.setText(decision.reason or "—")
+        if decision.rule_index is None:
+            self.sim_rule.setText("default deny")
+        else:  # 1-based, like the rule table rows people count
+            matched = policy.rules[decision.rule_index]
+            self.sim_rule.setText(f"rule {decision.rule_index + 1} ({matched.get('action', '?')})")
+        self.sim_risk.set_risk(risk.level, risk.reasons)
+
+    def _sim_call(self):
+        """The simulator's (action, params, policy), or None after showing what is wrong."""
         action = self.sim_action.text().strip()
         raw = self.sim_params.toPlainText().strip() or "{}"
         try:
@@ -442,31 +489,23 @@ class PolicyStudioPage(QWidget):
             self.sim_rule.setText("—")
             self.sim_reason.setText(f"Params are not valid JSON: {exc.msg}")
             self.sim_risk.set_risk("low", [])
-            return
+            return None
         if not isinstance(params, dict):
             self.sim_decision.setText("—")
             self.sim_reason.setText("Params must be a JSON object.")
-            return
+            return None
         if not action:
             self.sim_decision.setText("—")
             self.sim_reason.setText("Action is required.")
-            return
+            return None
         try:
             policy = Policy.from_dict(self.policy_dict(), source="simulator")
         except PolicyError as exc:
             self.sim_decision.setText("—")
             self.sim_rule.setText("—")
             self.sim_reason.setText(str(exc))
-            return
-        decision = policy.evaluate(action, params)
-        risk = assess(action, params)
-        self.sim_decision.setText(decision.decision)
-        self.sim_reason.setText(decision.reason or "—")
-        if decision.rule_index is None:
-            self.sim_rule.setText("default deny")
-        else:
-            self.sim_rule.setText(f"rule {decision.rule_index}")
-        self.sim_risk.set_risk(risk.level, risk.reasons)
+            return None
+        return action, params, policy
 
     def run_cases_clicked(self) -> None:
         raw_cases: list[dict] = []
@@ -852,7 +891,15 @@ class PolicyStudioPage(QWidget):
         self.empty_rules.setVisible(self.rule_table.rowCount() == 0)
 
     def browse_templates(self) -> None:
-        template = open_template_gallery(self)
+        # A second click queued behind the modal gallery used to open another one right after
+        # "Use template", which looked like the dialog stayed open and took the next keystrokes.
+        if self._gallery_open:
+            return
+        self._gallery_open = True
+        try:
+            template = open_template_gallery(self)
+        finally:
+            self._gallery_open = False
         if template is not None:
             self.apply_template(template.id)
 

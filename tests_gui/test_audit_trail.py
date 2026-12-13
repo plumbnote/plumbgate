@@ -6,7 +6,6 @@ import json
 from PySide6.QtWidgets import QLabel, QLineEdit, QTableWidget
 
 from plumbgate.audit import AuditLog
-from plumbgate.providers import ProviderInfo
 
 
 def _page(ctx):
@@ -100,22 +99,11 @@ def test_missing_audit_shows_info_banner(ctx, qapp):
     assert "no audit log" in banner.text().lower()
 
 
-def test_providers_strip_names_and_models_only(ctx, qapp, monkeypatch):
-    info = ProviderInfo(
-        id="openai",
-        name="OpenAI",
-        type="openai",
-        enabled=True,
-        default_model="gpt-test",
-        base_url="https://example.invalid",
-    )
-    monkeypatch.setattr("plumbgate.providers.load_provider_metadata", lambda path=None: [info])
+def test_audit_page_has_no_providers_line(ctx, qapp):
+    # Providers belong to Settings (read-only list there), not to the audit page.
     page = _page(ctx)
-    text = page.findChild(QLabel, "providersStrip").text()
-    assert "OpenAI" in text
-    assert "gpt-test" in text
-    assert "api_key" not in text
-    assert "example.invalid" not in text
+    assert page.findChild(QLabel, "providersStrip") is None
+    assert not any("Providers:" in label.text() for label in page.findChildren(QLabel))
 
 
 def test_date_filter_covers_whole_local_days():

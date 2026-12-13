@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Desktop app: **Send a test call** on the empty Approval Queue, and **Send as test call** under the Policy Studio simulator. It sends a real call through the gate (queue and audit log, marked `test_call: true`), so the review flow can be tried before an agent is connected.
+- Desktop app: the footer's **? Guided tour** and **Ctrl+K Commands** are now buttons, and the guided tour opens once on first run.
+
+### Fixed
+
+- Desktop app: "Use template" no longer leaves a template gallery open when **Templates…** was clicked twice.
+- Desktop app: the simulator reports the matched rule 1-based and by name, e.g. "rule 3 (refund_order)", matching the rule table.
+- Desktop app: banners keep their space, so the toolbar no longer jumps (and clicks no longer miss Save) when a message clears.
+- Desktop app: the window title shows the version, and the Audit Trail no longer shows a providers line (providers are listed in Settings).
+
 ## 1.3.0 - 2026-12-13
 
 In short: policy test reports and a GitHub Action, MCP resources and prompts, a Claude Code plugin and MCP Registry entry, guided tours, an opt-out update check, a docs site, and the desktop app on the shared Plumbnote design system (amber accent, empty states such as "Nothing waiting for review" in the Approval Queue, quicker start-up).

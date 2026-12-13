@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QLabel
+from PySide6.QtWidgets import QLabel, QSizePolicy
 
 
 class Banner(QLabel):
@@ -14,6 +14,15 @@ class Banner(QLabel):
         self.setProperty("level", "info")
         self.setProperty("banner", True)  # shared design-system banner: soft tint, 1px tone border
         self.setProperty("tone", "info")
+        # Keep a one-line slot while hidden, so the controls under it never jump when a message
+        # clears (a click aimed at Save used to land on the wrong spot).
+        self.setText("Ag")
+        self.ensurePolished()
+        self.setMinimumHeight(self.sizeHint().height())
+        self.setText("")
+        policy = self.sizePolicy()
+        policy.setRetainSizeWhenHidden(True)
+        self.setSizePolicy(policy)
         self.hide()
 
     def show_warning(self, text: str) -> None:
