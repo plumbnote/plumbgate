@@ -311,13 +311,14 @@ class TestGate(unittest.TestCase):
         self.assertEqual(self.queue.get(request_id).params, {"order_id": "1", "card": "[redacted]"})
         self.queue.approve(request_id, "r", audit=self.audit)
         with self.assertRaises(Denied):  # a different card number is a different call
-            gate.execute(lambda **kw: kw, "refund_order", {"order_id": "1", "card": "5500"}, approval_id=request_id)
+            # Not digits-only: a bare number like "5500" also turns up in timestamps and hashes on disk.
+            gate.execute(lambda **kw: kw, "refund_order", {"order_id": "1", "card": "card-5500-x"}, approval_id=request_id)
         got = gate.execute(lambda **kw: kw, "refund_order", {"order_id": "1", "card": "4111111111111111"},
                            approval_id=request_id)
         self.assertEqual(got["card"], "4111111111111111")  # the tool gets the real value
         on_disk = self.audit.path.read_text() + self.queue.path.read_text()
         self.assertNotIn("4111111111111111", on_disk)
-        self.assertNotIn("5500", on_disk)
+        self.assertNotIn("card-5500-x", on_disk)
 
     def test_retried_held_call_reuses_the_pending_request(self):
         # PG-14
