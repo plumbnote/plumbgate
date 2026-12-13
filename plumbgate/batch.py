@@ -8,6 +8,7 @@ from io import StringIO
 from pathlib import Path
 from typing import Any, TextIO
 
+from plumbgate.audit import csv_safe
 from plumbgate.policy import Policy
 from plumbgate.risk import assess
 
@@ -132,10 +133,10 @@ def export_batch_csv(result: BatchResult, out: str | Path | TextIO | None = None
         writer.writerow(
             [
                 row.line,
-                _safe(row.action),
-                _safe(json.dumps(row.params, separators=(",", ":"), default=str)),
+                csv_safe(row.action),
+                csv_safe(json.dumps(row.params, separators=(",", ":"), default=str)),
                 row.decision,
-                _safe(row.reason),
+                csv_safe(row.reason),
                 "" if row.rule_index is None else row.rule_index,
                 row.risk,
             ]
@@ -149,7 +150,3 @@ def export_batch_csv(result: BatchResult, out: str | Path | TextIO | None = None
         out.write(text)
     return text
 
-
-def _safe(value: str) -> str:
-    """Prefix cells that spreadsheets would treat as formulas."""
-    return "'" + value if value[:1] in ("=", "+", "-", "@") else value

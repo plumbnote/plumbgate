@@ -2,7 +2,10 @@
   "policy": "support-refunds.json",
   "cases": [
     {"action": "read_order", "expect": "allow"},
-    {"action": "refund_order", "expect": "request_approval"},
+    {"action": "refund_order", "params": {"order_id": "A-1001", "amount": 40}, "expect": "request_approval"},
+    {"action": "refund_order", "params": {"order_id": "A-1001", "amount": 40, "currency": "EUR"}, "expect": "request_approval"},
+    {"action": "refund_order", "params": {"order_id": "A-1001", "amount": 9000}, "expect": "deny"},
+    {"action": "refund_order", "params": {"amount": 40}, "expect": "deny"},
     {"action": "delete_order", "expect": "deny"},
     {"action": "nuke", "expect": "deny"}
   ]

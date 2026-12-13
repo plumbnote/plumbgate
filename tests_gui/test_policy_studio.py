@@ -149,3 +149,17 @@ def test_save_and_import_cases_round_trip(ctx, qapp, monkeypatch, tmp_path):
     assert exported["policy"] == "refunds.json"
     assert exported["cases"][0]["expect"] == "allow"
     assert isinstance(page.findChild(QComboBox, "policyPicker"), QComboBox)
+
+
+def test_rule_reason_is_not_cut_off(ctx, qapp):
+    # The Reason column kept its 100 px default ("refunds need ...") while Match took the rest.
+    path = ctx.policies_dir() / "p.json"
+    path.write_text(json.dumps({"name": "p", "default": "deny", "rules": [
+        {"action": "refund_order", "decision": "request_approval", "reason": "refunds need review"}]}))
+    page = _page(ctx)
+    page.load_path(path)
+    qapp.processEvents()
+    table = page.findChild(QTableWidget, "ruleTable")
+    item = table.item(0, 2)
+    needed = table.fontMetrics().horizontalAdvance(item.text()) + 12
+    assert table.columnWidth(2) >= needed

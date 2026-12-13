@@ -3,6 +3,11 @@
   "default": "deny",
   "rules": [
     {"action": "read_order", "decision": "allow"},
-    {"action": "refund_order", "decision": "request_approval", "reason": "refunds need review"}
+    {"action": "refund_order", "decision": "request_approval", "reason": "refunds need review",
+     "params": {
+       "order_id": {"type": "string", "pattern": "A-[0-9]{4}"},
+       "amount":   {"type": "number", "min": 0.01, "max": 500},
+       "currency": {"enum": ["EUR", "USD"], "required": false}
+     }}
   ]
 }

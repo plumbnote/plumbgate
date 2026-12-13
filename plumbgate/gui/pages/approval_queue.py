@@ -88,6 +88,7 @@ class ApprovalQueuePage(QWidget):
         self.status_filter.addItems(list(_STATUSES))
         self.status_filter.setCurrentText("Pending")
         self.status_filter.setToolTip("Filter the inbox by status")
+        self.status_filter.setAccessibleName("Status filter")
         filters.addWidget(self.status_filter)
         filters.addStretch(1)
         root.addLayout(filters)
@@ -100,10 +101,10 @@ class ApprovalQueuePage(QWidget):
         self.queue_table = QTableWidget(0, 5)
         self.queue_table.setObjectName("queueTable")
         self.queue_table.setHorizontalHeaderLabels(
-            ["Status", "Action", "Request id", "Requested at", "Risk"]
+            ["Status", "Action", "Request id", "Requested (UTC)", "Risk"]
         )
         header = self.queue_table.horizontalHeader()
-        header.setStretchLastSection(True)
+        header.setSectionResizeMode(2, QHeaderView.Stretch)  # the id gets the spare width, not the Risk chip
         header.setSectionResizeMode(3, QHeaderView.ResizeToContents)
         header.setSectionResizeMode(4, QHeaderView.ResizeToContents)
         self.queue_table.setSelectionBehavior(QTableWidget.SelectRows)
@@ -172,13 +173,16 @@ class ApprovalQueuePage(QWidget):
         who.addRow("Reviewed at", self.detail_reviewed_at)
         detail_layout.addLayout(who)
 
+        self._plain_labels()
         self.reviewer_name = QLineEdit()
         self.reviewer_name.setObjectName("reviewerName")
+        self.reviewer_name.setAccessibleName("Reviewer name")
         self.reviewer_name.setPlaceholderText("Your name (required)")
         self.reviewer_name.setToolTip("Reviewer name is required and remembered")
         detail_layout.addWidget(self.reviewer_name)
         self.reviewer_note = QPlainTextEdit()
         self.reviewer_note.setObjectName("reviewerNote")
+        self.reviewer_note.setAccessibleName("Reviewer note")
         self.reviewer_note.setPlaceholderText("Note (optional)")
         self.reviewer_note.setToolTip("Optional note stored with the decision")
         self.reviewer_note.setMaximumHeight(80)
@@ -276,9 +280,13 @@ class ApprovalQueuePage(QWidget):
             risk.level,
         ]
         for column, value in enumerate(values):
-            item = QTableWidgetItem(str(value or ""))
+            # The Risk cell shows a chip widget; its item keeps the level for sorting and screen readers only.
+            item = QTableWidgetItem("" if column == 4 else str(value or ""))
             if column == 0:
                 item.setData(Qt.UserRole, request.id)
+            if column == 4:
+                item.setData(Qt.AccessibleTextRole, risk.level)
+                item.setData(Qt.UserRole, risk.level)
             self.queue_table.setItem(row, column, item)
         badge = RiskBadge()
         badge.set_risk(risk.level, risk.reasons)
@@ -315,6 +323,12 @@ class ApprovalQueuePage(QWidget):
         self.queue_table.selectRow(self._ids.index(request_id))
         return True
 
+    def _plain_labels(self) -> None:
+        """Request data comes from the agent: never let Qt render it as rich text (PG-06)."""
+        for label in (self.detail_action, self.detail_requested, self.detail_status, self.risk_reasons,
+                      self.detail_reviewer, self.detail_reviewed_at):
+            label.setTextFormat(Qt.PlainText)
+
     def _show_request(self, request: Request) -> None:
         self._displayed = request
         params = request.params if isinstance(request.params, dict) else {}
@@ -328,7 +342,8 @@ class ApprovalQueuePage(QWidget):
             f"Expires {request.expires_at} unless used first" if open_request and request.expires_at else ""
         )
         self.detail_risk.set_risk(risk.level, risk.reasons)
-        self.risk_reasons.setText("\n".join(risk.reasons) or "No elevated risk signals")
+        held = [f"Held by {request.policy or 'policy'}: {request.reason}"] if request.reason else []
+        self.risk_reasons.setText("\n".join(held + (risk.reasons or ["No elevated risk signals"])))
         self.params_view.setPlainText(json.dumps(params, indent=2, default=str))
         self.detail_reviewer.setText(request.reviewer or "—")
         self.detail_reviewed_at.setText(request.reviewed_at or "—")
@@ -389,6 +404,13 @@ class ApprovalQueuePage(QWidget):
             return
         self.banner.show_info(f"{updated.status.capitalize()} by {updated.reviewer}.")
         self.refresh(force=True)
+        if not self._select_id(updated.id):
+            # It left this filter's view: unhighlight the row refresh() picked, so the table does
+            # not point at another request while the detail pane shows this one.
+            self.queue_table.blockSignals(True)
+            self.queue_table.setCurrentCell(-1, -1)
+            self.queue_table.clearSelection()
+            self.queue_table.blockSignals(False)
         self._show_request(updated)
 
     def _confirm_high(self, request: Request, verb: str) -> bool:

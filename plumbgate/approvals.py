@@ -5,6 +5,7 @@ import json
 import os
 import time
 import uuid
+import warnings
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, fields
 from datetime import datetime, timedelta, timezone
@@ -39,6 +40,8 @@ class Request:
     note: str | None
     consumed_at: str | None
     expires_at: str | None = None
+    policy: str | None = None  # policy that held the call
+    reason: str | None = None  # the rule's reason, shown to the reviewer
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -49,18 +52,41 @@ class Request:
         return cls(**{k: v for k, v in data.items() if k in known})
 
 
+def _entry_problem(req: Any) -> str | None:
+    """Why a queue entry cannot be used as a Request (None when it can)."""
+    if not isinstance(req, dict):
+        return "not an object"
+    for name in ("id", "action", "fingerprint", "status"):
+        if not isinstance(req.get(name), str):
+            return f"'{name}' missing or not a string"
+    if not isinstance(req.get("params"), dict):
+        return "'params' missing or not an object"
+    try:
+        Request.from_dict(req)
+    except TypeError as e:
+        return str(e)
+    return None
+
+
 def _canonical_fingerprint(action: str, params: dict[str, Any]) -> str:
     """Compute SHA256 of canonical JSON of {action, params} with sorted keys."""
     try:
         canonical = json.dumps(
             {"action": action, "params": params}, sort_keys=True, separators=(",", ":"), allow_nan=False
         )
-    except (TypeError, ValueError) as e:
+    except (TypeError, ValueError, RecursionError) as e:
         raise ApprovalError(f"action/params are not valid JSON data: {e}") from e
     return sha256(canonical.encode("utf-8")).hexdigest()
 
 
 fingerprint = _canonical_fingerprint
+
+REDACTED = "[redacted]"
+
+
+def redacted(params: dict[str, Any], names: Any) -> dict[str, Any]:
+    """``params`` with the values of the parameters in ``names`` replaced by "[redacted]"."""
+    return {k: REDACTED if k in names else v for k, v in params.items()} if names else params
 
 
 def _iso(dt: datetime) -> str:
@@ -111,11 +137,18 @@ class ApprovalQueue:
             if strict:
                 raise ApprovalError(f"queue file {self.path} is corrupt; refusing to overwrite it ({e})") from e
             return {"requests": []}
-        now = datetime.now(timezone.utc)
+        good, bad = [], []
         for req in data["requests"]:
-            if req.get("status") in OPEN_STATUSES and self._expiry(req) <= now:
+            problem = _entry_problem(req)
+            if problem:
+                warnings.warn(f"{self.path}: skipping malformed queue entry ({problem})", stacklevel=3)
+            (bad if problem else good).append(req)
+        now = datetime.now(timezone.utc)
+        for req in good:
+            if req["status"] in OPEN_STATUSES and self._expiry(req) <= now:
                 req["status"] = "expired"
-        return data
+        # Malformed entries are never used, but are written back untouched so a write loses nothing.
+        return {"requests": good, "malformed": bad}
 
     def _expiry(self, req: dict[str, Any]) -> datetime:
         """Expiry time of a request; unparseable timestamps count as already expired."""
@@ -130,6 +163,7 @@ class ApprovalQueue:
     def _write(self, data: dict[str, list[dict[str, Any]]]) -> None:
         # Atomic write via temp file + os.replace
         temp_path = self.path.with_suffix(self.path.suffix + ".tmp")
+        data = {"requests": data["requests"] + data.get("malformed", [])}
         with temp_path.open("w", encoding="utf-8") as f:
             json.dump(data, f, separators=(",", ":"))
             f.flush()
@@ -148,15 +182,21 @@ class ApprovalQueue:
         self,
         action: str,
         params: dict[str, Any],
-        policy_name: str,
+        policy_name: str | None = None,
         requested_by: str | None = None,
+        reason: str | None = None,
+        redact: Any = (),
     ) -> Request:
-        """Submit a new approval request."""
+        """Submit an approval request, or return the pending one for the identical call.
+
+        The fingerprint covers the real ``params``; the stored copy has the parameters named in
+        ``redact`` replaced, so the queue file never holds their values.
+        """
         now = datetime.now(timezone.utc)
         request = Request(
             id=uuid.uuid4().hex,
             action=action,
-            params=params,
+            params=redacted(params, redact),
             fingerprint=_canonical_fingerprint(action, params),
             status="pending",
             requested_at=_iso(now),
@@ -166,9 +206,15 @@ class ApprovalQueue:
             note=None,
             consumed_at=None,
             expires_at=_iso(now + timedelta(seconds=self.ttl_seconds)),
+            policy=policy_name,
+            reason=reason,
         )
         with self._lock():
             data = self._read(strict=True)
+            for existing in data["requests"]:
+                # A retried call must not flood the reviewer with copies (approval fatigue).
+                if existing["status"] == "pending" and existing["fingerprint"] == request.fingerprint:
+                    return Request.from_dict(existing)
             data["requests"].append(request.to_dict())
             self._write(data)
         return request
@@ -202,14 +248,17 @@ class ApprovalQueue:
             else:
                 raise ApprovalError(f"request {request_id} not found")
         if audit is not None:
-            audit.record(
-                f"approval_{new_status}",
-                action=req.action,
-                params=req.params,
-                request_id=req.id,
-                reviewer=reviewer,
-                note=note,
-            )
+            try:
+                audit.record(
+                    f"approval_{new_status}",
+                    action=req.action,
+                    params=req.params,
+                    request_id=req.id,
+                    reviewer=reviewer,
+                    note=note,
+                )
+            except OSError as e:  # the review is already saved: say so, never imply it did not happen
+                raise ApprovalError(f"request {request_id} is {new_status}, but its audit entry was NOT written ({e})") from e
         return req
 
     def approve(self, request_id: str, reviewer: str, note: str | None = None, audit: Any | None = None) -> Request:
@@ -256,10 +305,11 @@ class ApprovalQueue:
                 return Request.from_dict(req_dict)
         raise ApprovalError(f"request {request_id} not found")
 
-    def list(self, status: str | None = None) -> list[Request]:
-        """List requests, optionally filtered by status."""
+    def list(self, status: str | None = None, strict: bool = False) -> list[Request]:
+        """List requests, optionally filtered by status. ``strict`` raises on an unreadable
+        queue file instead of reporting it as empty."""
         with self._lock():
-            data = self._read()
+            data = self._read(strict=strict)
         result = [Request.from_dict(r) for r in data["requests"]]
         if status:
             result = [r for r in result if r.status == status]

@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QGroupBox,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -228,6 +229,7 @@ class PolicyStudioPage(QWidget):
         self.rule_table.setObjectName("ruleTable")
         self.rule_table.setHorizontalHeaderLabels(["Action", "Decision", "Reason", "Match (JSON)"])
         self.rule_table.horizontalHeader().setStretchLastSection(True)
+        self.rule_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)  # Reason shares the spare width
         self.rule_table.setSelectionBehavior(QTableWidget.SelectRows)
         self.rule_table.setSelectionMode(QTableWidget.SingleSelection)
         self.rule_table.verticalHeader().setVisible(False)

@@ -92,5 +92,15 @@ class TestProviders(unittest.TestCase):
             self.assertEqual(items[0].default_model, "claude-3-5-sonnet")
 
 
+    def test_base_url_credentials_and_query_are_never_displayed(self):
+        # PG-33
+        payload = {"providers": [{"id": "x", "base_url": "https://user:pass@host.example:8443/v1?api_key=s3cret#frag"}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "providers.json"
+            p.write_text(json.dumps(payload), encoding="utf-8")
+            (item,) = load_provider_metadata(p)
+        self.assertEqual(item.base_url, "https://host.example:8443/v1")
+
+
 if __name__ == "__main__":
     unittest.main()

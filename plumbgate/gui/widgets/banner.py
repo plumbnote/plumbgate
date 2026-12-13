@@ -1,6 +1,7 @@
 """Inline status banner. Pages use this instead of error dialogs."""
 from __future__ import annotations
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel
 
 
@@ -9,6 +10,7 @@ class Banner(QLabel):
         super().__init__(parent)
         self.setObjectName("banner")
         self.setWordWrap(True)
+        self.setTextFormat(Qt.PlainText)  # messages can quote file contents and request data
         self.setProperty("level", "info")
         self.hide()
 

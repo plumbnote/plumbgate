@@ -17,10 +17,12 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-22.04]
-        python-version: ["3.8", "3.9", "3.10", "3.11", "3.12"]
+        python-version: ["3.9", "3.10", "3.11", "3.12"]
         include:
-          # File locking differs per OS (flock vs msvcrt); run the race tests on both.
+          # File locking differs per OS (flock vs msvcrt, and flock on macOS); run the race tests on all three.
           - os: windows-latest
+            python-version: "3.12"
+          - os: macos-latest
             python-version: "3.12"
     steps:
       - uses: actions/checkout@v7

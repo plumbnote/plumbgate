@@ -4,7 +4,7 @@ Thanks for helping. PlumbGate is a small project; keep changes focused and teste
 
 ## Ground rules
 
-- **Core stays stdlib-only and Python 3.8-compatible** (`plumbgate/*.py`, CLI, `demo/`). PySide6 is an optional extra used only by `plumbgate/gui/`.
+- **Core stays stdlib-only and Python 3.9-compatible** (`plumbgate/*.py`, CLI, `demo/`). PySide6 is an optional extra used only by `plumbgate/gui/`.
 - **Default-deny is an invariant.** Do not add a way for an unlisted action to be allowed.
 - **Secrets never appear in the app.** Provider data is read-only metadata; keys and tokens are stripped on load and never displayed, logged, or stored.
 - **Policy alone decides.** No model output, heuristic or parameter text may change a decision. Risk badges are reviewer hints only.
@@ -37,7 +37,7 @@ GUI tests set `PLUMBGATE_HOME` and `PLUMBNOTE_HOME` to temporary directories; ke
 1. Branch from `main` (`feat/...`, `fix/...`, `docs/...`). Do not push to `main`.
 2. Use conventional commits (`feat:`, `fix:`, `docs:`, `test:`, `ci:`).
 3. Add or update tests and `CHANGELOG.md` for user-visible changes.
-4. Open a pull request. CI must be green: core on Python 3.8-3.12, GUI on Ubuntu and Windows, and the Windows PyInstaller smoke build.
+4. Open a pull request. CI must be green: core on Python 3.9-3.12, GUI on Ubuntu and Windows, and the Windows PyInstaller smoke build.
 5. Squash-merge once approved.
 
 ## Building the Windows exe

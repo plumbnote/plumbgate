@@ -5,6 +5,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 
 SECRET_KEY_MARKERS = (
@@ -78,6 +79,16 @@ def _to_bool(value: Any, default: bool = True) -> bool:
     return default
 
 
+def _display_url(url: str) -> str:
+    """Drop user:password@, query and fragment: they can carry credentials (PG-33)."""
+    try:
+        parts = urlsplit(url)
+        netloc = parts.netloc.rpartition("@")[2]
+        return urlunsplit((parts.scheme, netloc, parts.path, "", ""))
+    except ValueError:
+        return ""
+
+
 def _parse_entry(raw: dict[str, Any], fallback_id: str = "") -> ProviderInfo | None:
     safe = _sanitize_dict(raw)
     pid = _to_str(safe.get("id") or fallback_id).strip()
@@ -92,7 +103,7 @@ def _parse_entry(raw: dict[str, Any], fallback_id: str = "") -> ProviderInfo | N
     ptype = _to_str(safe.get("type") or safe.get("provider") or "").strip()
     enabled = _to_bool(safe.get("enabled"), default=True)
     default_model = _to_str(safe.get("default_model") or safe.get("model") or "").strip()
-    base_url = _to_str(safe.get("base_url") or safe.get("url") or "").strip()
+    base_url = _display_url(_to_str(safe.get("base_url") or safe.get("url") or "").strip())
 
     return ProviderInfo(
         id=pid,
