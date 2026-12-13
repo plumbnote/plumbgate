@@ -73,6 +73,34 @@ Next: keep the demo files and try your own call against its policy:
   plumbgate check --policy demo-out/policies/support-desk-demo.json refund_order --param order_id=A-1001 --param-json amount=40 --explain
 ```
 
+## Use it from Claude, Cursor, VS Code or your terminal agent
+
+`plumbgate mcp` is a built-in, read-only MCP server (stdio, no extra dependency). Connect it with one command:
+
+| Client | Command |
+|---|---|
+| Claude Desktop | `plumbgate mcp setup --client claude-desktop` (adds it to `claude_desktop_config.json`) |
+| Cursor | `plumbgate mcp setup --client cursor` (adds it to `~/.cursor/mcp.json`) |
+| VS Code | `plumbgate mcp setup --client vscode` (prints the `.vscode/mcp.json` snippet) |
+| Claude Code | `plumbgate mcp setup --client claude-code` (prints the `claude mcp add` command to run) |
+| Codex CLI | `plumbgate mcp setup --client codex` (prints the `codex mcp add` command to run) |
+| Gemini CLI | `plumbgate mcp setup --client gemini` (adds it to `~/.gemini/settings.json`) |
+| OpenCode | `plumbgate mcp setup --client opencode` (prints the `opencode mcp add` command to run) |
+
+`plumbgate mcp setup` alone lists all of them and changes nothing; `--print` shows the JSON without writing it. Existing config files keep their other servers and get a `.bak` copy first. Restart the client afterwards.
+
+Tools (all read-only; there is deliberately no tool that approves, rejects or cancels, so an agent can never approve its own held call):
+
+- `check_call`: what a policy decides for one exact call (allow, deny or held), and the rule that decided. Runs nothing.
+- `list_pending_approvals`: the calls waiting for a human in the approval queue.
+- `verify_audit`: checks the audit log's hash chain for tampering.
+
+Skill: `plumbgate skill install` copies the PlumbGate skill to `~/.claude/skills/plumbgate/` for Claude Code; for Claude.ai or Claude Desktop, zip the file `plumbgate skill path` prints and upload it as a skill there.
+
+To gate another MCP server's tool calls, run it through `plumbgate mcp-proxy` instead (`plumbgate mcp setup` prints an example; details in [Agent integration](#agent-integration)).
+
+ChatGPT and Grok only connect to MCP servers on the internet, which PlumbGate does not offer, and there is no official Grok CLI to set up.
+
 ## Next steps
 
 - Keep the demo's files (`plumbgate demo --dir demo-out`) and open them in the desktop app: `PLUMBGATE_HOME=demo-out plumbgate-gui` (PowerShell: `$env:PLUMBGATE_HOME='demo-out'; plumbgate-gui`).
@@ -205,6 +233,8 @@ plumbgate/            core engine (stdlib only)
   policy.py           policy loading, validation, first-match evaluation, decision tests
   gate.py             the gate an agent calls before running a tool
   mcp_proxy.py        stdio MCP gateway (`plumbgate mcp-proxy`)
+  mcp_server.py       read-only MCP server for agents (`plumbgate mcp`)
+  mcp_setup.py        `plumbgate mcp setup` and `plumbgate skill`; skill/SKILL.md is the packaged skill
   demo.py             the end-to-end demo (`plumbgate demo`)
   approvals.py        locked file-backed approval queue (one approval = one exact call, once)
   audit.py            append-only hash-chained JSONL audit log, verify, query and export

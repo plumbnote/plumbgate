@@ -88,6 +88,7 @@ jobs:
           plumbgate --version | grep -F "$(python -c 'import plumbgate; print(plumbgate.__version__)')"
           plumbgate check --policy policies/support-refunds.json read_order
           test -x "$HOME/.local/bin/plumbgate-gui"
+          test -f "$(plumbgate skill path)"  # SKILL.md ships as package data
       - name: Run install.ps1 against this checkout
         if: runner.os == 'Windows'
         shell: pwsh
@@ -101,6 +102,7 @@ jobs:
           & "$bin\plumbgate.exe" check --policy policies/support-refunds.json read_order
           if ($LASTEXITCODE -ne 0) { exit 1 }
           if (!(Test-Path "$bin\plumbgate-gui.exe")) { Write-Error "plumbgate-gui.exe missing"; exit 1 }
+          if (!(Test-Path (& "$bin\plumbgate.exe" skill path))) { Write-Error "packaged SKILL.md missing"; exit 1 }
           $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
           if (-not (($userPath -split ';') -contains $bin)) { Write-Error "bin dir not on user PATH"; exit 1 }
 
