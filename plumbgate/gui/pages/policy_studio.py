@@ -319,11 +319,17 @@ class PolicyStudioPage(QWidget):
         self.sim_risk = RiskBadge(object_name="simRisk")
         result.addWidget(QLabel("Decision"))
         result.addWidget(self.sim_decision)
-        result.addWidget(QLabel("Matched"))
-        result.addWidget(self.sim_rule)
         result.addWidget(QLabel("Risk"))
         result.addWidget(self.sim_risk)
         result.addStretch(1)
+        # The matched rule gets its own wrapping row: a long result must never widen the panel
+        # (the splitter then moved "Send as test call" out from under the next click).
+        self.sim_rule.setWordWrap(True)
+        matched = QHBoxLayout()
+        matched_label = QLabel("Matched")
+        matched_label.setAlignment(Qt.AlignLeft | Qt.AlignTop)
+        matched.addWidget(matched_label)
+        matched.addWidget(self.sim_rule, 1)
         self.sim_reason = QLabel("Run the simulator to see the reason.")
         self.sim_reason.setObjectName("simReason")
         self.sim_reason.setWordWrap(True)
@@ -331,6 +337,7 @@ class PolicyStudioPage(QWidget):
         layout.addWidget(self.sim_params, 1)
         layout.addLayout(sim_buttons)
         layout.addLayout(result)
+        layout.addLayout(matched)
         layout.addWidget(self.sim_reason)
         return box
 
