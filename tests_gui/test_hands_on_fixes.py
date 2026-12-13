@@ -159,3 +159,37 @@ def test_footer_guide_button_opens_the_guide_and_first_run_opens_it_once(data_di
     window.findChild(QPushButton, "statusGuideBtn").click()
     assert window.guide is not None and window.guide.isVisible()
     window.close()
+
+
+def test_a_long_banner_message_stays_one_line_and_keeps_the_toolbar_still(ctx, qapp):
+    page = _studio(ctx)
+    page.resize(1000, 760)
+    save = page.findChild(QPushButton, "btnSave")
+    qapp.processEvents()
+    before = save.mapTo(page, save.rect().topLeft())
+    height = page.banner.height()
+    message = ("Test call sent through the gate and held for approval: it is waiting in the Approval "
+               "Queue (request 0123456789abcdef0123456789abcdef). " * 3)
+    page.banner.show_info(message)
+    qapp.processEvents()
+    assert save.mapTo(page, save.rect().topLeft()) == before
+    assert page.banner.height() == height
+    assert page.banner.text() == message  # the full message, also in the tooltip
+    assert page.banner.toolTip() == message
+    shown = super(type(page.banner), page.banner).text()
+    assert shown.endswith("…") and len(shown) < len(message)
+
+
+def test_a_simulator_result_does_not_move_its_buttons(ctx, qapp):
+    page = _studio(ctx)
+    page.resize(1000, 760)
+    page.apply_template("support-refunds")
+    button = page.findChild(QPushButton, "btnSendTestCall")
+    qapp.processEvents()
+    before = button.mapTo(page, button.rect().topLeft()), button.width()
+    page.findChild(QLineEdit, "simAction").setText("refund_order")
+    page.findChild(QPlainTextEdit, "simParams").setPlainText('{"order_id": "A-1001", "amount": 40}')
+    page.findChild(QPushButton, "btnSimulate").click()
+    qapp.processEvents()
+    assert page.findChild(QLabel, "simRule").text().startswith("rule ")
+    assert (button.mapTo(page, button.rect().topLeft()), button.width()) == before
