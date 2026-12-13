@@ -9,7 +9,7 @@ plugins:
 relative_links:
   enabled: true
   collections: false
-permalink: /blog/:year/:month/:day/:title.html
+permalink: /blog/:year/:month/:day/:title:output_ext  # ends in :output_ext so pages keep .html URLs (relative links)
 exclude:
   - benchmark/*.json
 minima:
