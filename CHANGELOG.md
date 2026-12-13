@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Desktop app redesign on the shared Plumbnote design system** (`plumbnote-common[qt]>=0.2.0`, now part of the `gui` extra): bundled Inter and JetBrains Mono, PlumbGate's amber accent, the shared type scale, buttons, badges, Lucide icons, and proper empty states. The Approval Queue shows "Nothing waiting for review" instead of an empty table and a blank form. The `?` guide matches the new look, and the System theme follows the OS live. See `docs/UI_AUDIT.md` and `docs/PERFORMANCE_AUDIT.md`.
+- `plumbgate.updater` loads `urllib` only when it checks, so it no longer adds ~0.2 s to the desktop app's start-up.
 - `policies/` moved to `examples/support-refunds/`; every example now lives in its own folder under `examples/` with a README and the exact command to run.
 
 ## [1.2.0] - Unreleased

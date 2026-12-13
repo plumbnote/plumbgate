@@ -12,6 +12,8 @@ class Banner(QLabel):
         self.setWordWrap(True)
         self.setTextFormat(Qt.PlainText)  # messages can quote file contents and request data
         self.setProperty("level", "info")
+        self.setProperty("banner", True)  # shared design-system banner: soft tint, 1px tone border
+        self.setProperty("tone", "info")
         self.hide()
 
     def show_warning(self, text: str) -> None:
@@ -26,6 +28,7 @@ class Banner(QLabel):
 
     def _show(self, text: str, level: str) -> None:
         self.setProperty("level", level)
+        self.setProperty("tone", "warning" if level == "warn" else "info")
         self.setText(text)
         self.setVisible(True)
         self._repolish()

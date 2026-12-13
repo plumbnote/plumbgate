@@ -13,8 +13,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import urllib.error
-import urllib.request
 from dataclasses import dataclass
 from typing import Callable, Optional
 from urllib.parse import urlsplit
@@ -64,18 +62,27 @@ def _https_api(url: str) -> bool:
     return parts.scheme == "https" and (parts.hostname or "").lower() == API_HOST and not parts.username
 
 
-class _ApiOnlyRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if not _https_api(newurl):
-            raise UpdaterError(f"refusing redirect to {urlsplit(newurl).hostname or 'unknown host'}")
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+def _redirect_handler():
+    """Follow redirects only to https://api.github.com (urllib loads lazily: ~0.2 s at app start-up)."""
+    import urllib.request
+
+    class ApiOnlyRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            if not _https_api(newurl):
+                raise UpdaterError(f"refusing redirect to {urlsplit(newurl).hostname or 'unknown host'}")
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    return ApiOnlyRedirect()
 
 
 def fetch_latest(timeout: float = 5.0) -> Optional[dict]:
     """The latest published release as GitHub returns it, or None when there is none."""
+    import urllib.error
+    import urllib.request
+
     req = urllib.request.Request(LATEST_URL, headers={"Accept": "application/vnd.github+json", "User-Agent": _UA})
     try:
-        with urllib.request.build_opener(_ApiOnlyRedirect()).open(req, timeout=timeout) as resp:
+        with urllib.request.build_opener(_redirect_handler()).open(req, timeout=timeout) as resp:
             data = json.loads(resp.read(2_000_000).decode("utf-8", "replace"))
     except urllib.error.HTTPError as exc:
         if exc.code == 404:

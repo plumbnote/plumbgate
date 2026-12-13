@@ -26,15 +26,12 @@ from plumbgate.batch import (
 )
 from plumbgate.policy import Policy, PolicyError
 
+from plumbgate.gui.theme import current_tokens
 from plumbgate.gui.widgets.banner import Banner
 from plumbgate.gui.widgets.empty_state import EmptyState
 
 MAX_ROWS_SHOWN = 2000
-_TONES = {
-    "allow": QColor("#1f9d6b"),
-    "request_approval": QColor("#c28a14"),
-    "deny": QColor("#c0463c"),
-}
+_TONES = {"allow": "success", "request_approval": "warning", "deny": "danger"}  # palette fields
 
 
 def open_log_dialog(parent, title: str, start: str, file_filter: str):
@@ -95,6 +92,7 @@ class BatchSimulatorTab(QWidget):
             '{"action": "refund_order", "params": {"amount": 5}}. '
             "You see how many calls would be allowed, sent for approval, or denied. Nothing is executed.",
             object_name="batchEmpty",
+            icon="file-down",
         )
         self.empty.add_button("Import log…", "batchEmptyImportBtn", self.import_log, primary=True)
         self.empty.finish()
@@ -216,12 +214,13 @@ class BatchSimulatorTab(QWidget):
                 self.breakdown.setItem(row, col, QTableWidgetItem(str(per.get(decision, 0))))
 
         shown = result.rows[:MAX_ROWS_SHOWN]
+        tones = current_tokens()
         self.table.setRowCount(len(shown))
         for row, item in enumerate(shown):
             self.table.setItem(row, 0, QTableWidgetItem(str(item.line)))
             self.table.setItem(row, 1, QTableWidgetItem(item.action))
             decision_item = QTableWidgetItem(item.decision)
-            decision_item.setForeground(_TONES.get(item.decision, QColor("#888888")))
+            decision_item.setForeground(QColor(getattr(tones, _TONES.get(item.decision, "neutral"))))
             self.table.setItem(row, 2, decision_item)
             self.table.setItem(row, 3, QTableWidgetItem(item.reason))
             self.table.setItem(row, 4, QTableWidgetItem(item.risk))

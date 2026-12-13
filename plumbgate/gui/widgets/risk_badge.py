@@ -1,4 +1,4 @@
-"""Coloured low / medium / high risk chip."""
+"""Low / medium / high risk chip: a shared design-system badge (soft tint, coloured text)."""
 from __future__ import annotations
 
 import html
@@ -12,6 +12,9 @@ def plain_tooltip(text: str) -> str:
     return "<qt>" + html.escape(text).replace(chr(10), "<br>") + "</qt>"
 
 
+_TONES = {"low": "neutral", "medium": "warning", "high": "danger"}  # red only for what is wrong now
+
+
 class RiskBadge(QLabel):
     def __init__(self, parent=None, object_name: str = "riskBadge") -> None:
         super().__init__(parent)
@@ -23,6 +26,8 @@ class RiskBadge(QLabel):
         cleaned = level if level in {"low", "medium", "high"} else "low"
         self.setText(cleaned)
         self.setProperty("risk", cleaned)
+        self.setProperty("badge", True)
+        self.setProperty("badgeTone", _TONES[cleaned])
         tooltip = "\n".join(reasons or [])
         self.setToolTip(plain_tooltip(tooltip or "No elevated risk signals"))  # reasons quote agent params
         style = self.style()

@@ -66,7 +66,7 @@ class TemplateGallery(QDialog):
         self.btn_cancel.setObjectName("btnTemplateCancel")
         self.btn_use = QPushButton("Use template")
         self.btn_use.setObjectName("btnUseTemplate")
-        self.btn_use.setProperty("role", "primary")
+        self.btn_use.setProperty("variant", "primary")
         self.btn_use.setDefault(True)
         buttons.addWidget(self.btn_cancel)
         buttons.addWidget(self.btn_use)

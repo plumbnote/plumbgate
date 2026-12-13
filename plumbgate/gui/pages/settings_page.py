@@ -34,10 +34,11 @@ class SettingsPage(QWidget):
 
     def _build(self) -> None:
         root = QVBoxLayout(self)
-        root.setContentsMargins(16, 16, 16, 16)
+        root.setContentsMargins(24, 20, 24, 16)
         root.setSpacing(8)
         title = QLabel("Settings")
         title.setObjectName("sectionTitle")
+        title.setProperty("role", "pageTitle")
         root.addWidget(title)
         self.banner = Banner()
         root.addWidget(self.banner)
@@ -46,7 +47,8 @@ class SettingsPage(QWidget):
         form.setSpacing(8)
         self.theme_combo = QComboBox()
         self.theme_combo.setObjectName("themeCombo")
-        self.theme_combo.setToolTip("Theme is saved in settings.json. System follows the OS on first run.")
+        self.theme_combo.setToolTip("Saved in settings.json. System follows the OS, also when it switches.")
+        self.theme_combo.setMaximumWidth(240)
         for label, value in _THEMES:
             self.theme_combo.addItem(label, value)
         self.reviewer = QLineEdit()
@@ -84,6 +86,7 @@ class SettingsPage(QWidget):
 
         about_title = QLabel("About")
         about_title.setObjectName("sectionTitle")
+        about_title.setProperty("role", "sectionTitle")
         root.addWidget(about_title)
         self.version = QLabel()
         self.version.setObjectName("versionLabel")

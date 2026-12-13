@@ -33,6 +33,7 @@ Changelog = "https://github.com/plumbnote/plumbgate/blob/main/CHANGELOG.md"
 [project.optional-dependencies]
 gui = [
     "PySide6-Essentials>=6.6",
+    "plumbnote-common[qt]>=0.2.0,<0.3",  # shared design system: tokens, stylesheet, Inter/JetBrains Mono, Lucide icons
 ]
 dev = [
     "pytest>=7.0",

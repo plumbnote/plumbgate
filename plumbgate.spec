@@ -22,6 +22,11 @@ assets_dir = ROOT / "assets"
 if assets_dir.is_dir():
     datas.append((str(assets_dir), "assets"))
 
+# Design system: bundled fonts, Lucide icons and their licence files (plumbnote-common).
+from PyInstaller.utils.hooks import collect_data_files
+
+datas += collect_data_files("plumbnote_common")
+
 icon_path = None
 for candidate in (
     ROOT / "plumbgate" / "gui" / "resources" / "icon.ico",
@@ -40,6 +45,8 @@ a = Analysis(
         "plumbgate",
         "plumbgate.gui",
         "plumbgate.gui.app",
+        "plumbnote_common.qt",
+        "PySide6.QtSvg",  # loaded lazily by plumbnote_common.qt.icon_pixmap
     ],
     hookspath=[],
     hooksconfig={},

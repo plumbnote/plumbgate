@@ -1,7 +1,7 @@
 """Approval queue: list, approve, reject, reviewer required, high-risk confirm."""
 from __future__ import annotations
 
-from PySide6.QtWidgets import QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget
+from PySide6.QtWidgets import QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget, QWidget
 
 from plumbgate.approvals import ApprovalQueue
 from plumbgate.audit import AuditLog
@@ -27,7 +27,7 @@ def test_lists_pending_request(ctx, qapp):
     assert table.rowCount() == 1
     assert table.item(0, 1).text() == "read_order"
     assert page.findChild(QLineEdit, "detailId").text() == request.id
-    assert page.findChild(QLabel, "emptyState").isVisible() is False
+    assert page.findChild(QWidget, "queueEmpty").isVisible() is False
 
 
 def test_approve_records_reviewer_and_audit_event(ctx, qapp):
@@ -94,7 +94,7 @@ def test_corrupt_queue_does_not_crash(ctx, qapp):
     banner = page.findChild(QLabel, "banner")
     assert banner.isVisible()
     assert "corrupt" in banner.text().lower()
-    assert page.findChild(QLabel, "emptyState").isVisible()
+    assert page.findChild(QWidget, "queueEmpty").isVisible()
 
 
 def test_reviewer_is_remembered(ctx, qapp):

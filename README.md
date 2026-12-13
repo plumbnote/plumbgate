@@ -150,7 +150,7 @@ Simulation commands print `[SIMULATION] policy evaluated only: no tool was run, 
 
 ## Desktop app
 
-PlumbGate ships a **native PySide6 desktop app** (Qt 6 — no web UI, no localhost server, no QtWebEngine) with dark and light themes:
+PlumbGate ships a **native PySide6 desktop app** (Qt 6 — no web UI, no localhost server, no QtWebEngine) with System, dark and light themes. It uses the shared Plumbnote design system ([`plumbnote-common`](https://github.com/plumbnote/plumbnote-common): bundled Inter and JetBrains Mono, Lucide icons, PlumbGate's amber accent); see the [UI audit](https://github.com/plumbnote/plumbgate/blob/main/docs/UI_AUDIT.md). Press **?** on any screen for a guided tour.
 
 | Screen | What you do |
 |--------|-------------|
