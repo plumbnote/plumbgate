@@ -153,7 +153,7 @@ class UpdaterTest(unittest.TestCase):
         for url in ("http://api.github.com/x", "https://evil.example/x", "https://u@api.github.com/x"):
             self.assertFalse(updater._https_api(url), url)
         with self.assertRaises(updater.UpdaterError):
-            updater._ApiOnlyRedirect().redirect_request(None, None, 302, "", {}, "https://evil.example/")
+            updater._redirect_handler().redirect_request(None, None, 302, "", {}, "https://evil.example/")
 
     def test_env_var_turns_it_off_and_the_cli_then_makes_no_request(self):
         with mock.patch.dict(os.environ, {updater.ENV_VAR: "1"}), \
@@ -164,6 +164,11 @@ class UpdaterTest(unittest.TestCase):
         self.assertIn("turned off", out)
         with mock.patch.dict(os.environ, {updater.ENV_VAR: "0"}):
             self.assertFalse(updater.disabled_by_env())
+
+    def test_import_is_cheap(self):
+        """The GUI imports the updater at start-up: urllib.request (~0.2 s) loads only for a real check."""
+        code = "import sys, plumbgate.updater; sys.exit('urllib.request' in sys.modules)"
+        self.assertEqual(subprocess.run([sys.executable, "-c", code], cwd=ROOT).returncode, 0)
 
     def test_cli_reports_errors_with_exit_3(self):
         with mock.patch.dict(os.environ, {updater.ENV_VAR: ""}), \
