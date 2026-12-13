@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
+os.environ["PLUMBGATE_NO_UPDATE_CHECK"] = "1"  # no test may reach GitHub; test_parity_gui opts back in with a fake
 
 import pytest
 

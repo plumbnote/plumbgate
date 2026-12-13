@@ -118,21 +118,60 @@ def cmd_check(args: argparse.Namespace) -> int:
 
 
 def cmd_test(args: argparse.Namespace) -> int:
-    """Run decision tests from a test file."""
-    try:
-        results = run_tests(args.testfile)
-    except PolicyError as e:
-        print(f"Test file error: {e}", file=sys.stderr)
+    """Run decision tests from one or more test files; optionally write reports (--format/--out)."""
+    from . import report
+
+    formats = list(dict.fromkeys(args.format or ["text"]))
+    if len(formats) > 1 and not args.out:
+        print("error: several --format values need --out DIR", file=sys.stderr)
         return EXIT_USAGE
-    except ValueError as e:  # JSONDecodeError, UnicodeDecodeError
-        print(f"Test file error: {args.testfile}: not valid JSON ({e})", file=sys.stderr)
-        return EXIT_USAGE
-    for r in results:
-        print(f"{'PASS' if r.passed else 'FAIL'}  {r.action}  expect={r.expect}  actual={r.actual}")
-    passed = sum(r.passed for r in results)
-    print(f"\n{passed}/{len(results)} passed")
+    suites = []
+    for testfile in args.testfile:
+        try:
+            suites.append((testfile, run_tests(testfile)))
+        except PolicyError as e:
+            print(f"Test file error: {e}", file=sys.stderr)
+            return EXIT_USAGE
+        except ValueError as e:  # JSONDecodeError, UnicodeDecodeError
+            print(f"Test file error: {testfile}: not valid JSON ({e})", file=sys.stderr)
+            return EXIT_USAGE
+    if args.out:
+        print(report.to_text(suites), end="")
+        for target in report.write(formats, suites, args.out):
+            print(f"wrote {target}", file=sys.stderr)
+    else:
+        print(report.render(formats[0], suites), end="")
     _simulation_note()
-    return EXIT_OK if passed == len(results) else EXIT_DENIED
+    return EXIT_OK if all(r.passed for _, results in suites for r in results) else EXIT_DENIED
+
+
+def cmd_guide(args: argparse.Namespace) -> int:
+    """Print a step-by-step tour (the same text as the desktop app's ? guide)."""
+    from .guide import TOURS, format_tour
+
+    if not args.topic:
+        print("Guided tours (plumbgate guide TOPIC):")
+        for key, tour in TOURS.items():
+            print(f"  {key:<10} {tour.title}: {tour.summary}")
+        return EXIT_OK
+    print(format_tour(args.topic))
+    return EXIT_OK
+
+
+def cmd_update_check(args: argparse.Namespace) -> int:
+    """Ask GitHub for the latest PlumbGate release (one request, nothing else is sent)."""
+    from . import updater
+
+    if updater.disabled_by_env():
+        print(f"update check is turned off ({updater.ENV_VAR} is set)")
+        return EXIT_OK
+    try:
+        result = updater.check()
+    except updater.UpdaterError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return EXIT_RUNTIME
+    print(result.message)
+    return EXIT_OK
 
 
 def cmd_lint(args: argparse.Namespace) -> int:
@@ -330,7 +369,7 @@ def _param_args(parser: argparse.ArgumentParser) -> None:
                         help="Typed parameter, value parsed as JSON: amount=40, ok=true, ids='[1,2]' (repeatable)")
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="plumbgate",
         description="PlumbGate: deterministic policy and human approval for agent tool calls.",
@@ -339,6 +378,7 @@ def main(argv: list[str] | None = None) -> int:
   enforcement (runs or blocks something real): run, mcp-proxy, approvals
   simulation (evaluates only, no side effects): check, test, simulate, diff, lint
   agents: mcp (read-only MCP server), mcp setup, skill install
+  help: guide (step-by-step tours), update-check (latest release on GitHub)
 
 examples:
   plumbgate demo                                        try it, no setup
@@ -373,7 +413,13 @@ Set PLUMB_DEBUG=1 or pass --debug for tracebacks.""",
 
     # test
     p_test = subparsers.add_parser("test", help="[simulation] Run decision (regression) tests")
-    p_test.add_argument("testfile", help="Test file path")
+    from .report import FORMATS
+
+    p_test.add_argument("testfile", nargs="+", help="Test file path (several: one report suite each)")
+    p_test.add_argument("--format", action="append", choices=FORMATS,
+                        help="Report format (repeatable; default text): text, json, junit, md, html")
+    p_test.add_argument("--out", help="Write the report to this file; with several --format values, a directory "
+                                      "that gets report.json, junit.xml, report.md, report.html, report.txt")
     p_test.set_defaults(func=cmd_test)
 
     p_lint = subparsers.add_parser("lint", help="[simulation] Find unconstrained allow rules and conflicting / unreachable rules")
@@ -466,6 +512,20 @@ Set PLUMB_DEBUG=1 or pass --debug for tracebacks.""",
     p_diff.add_argument("--calls", help="JSONL tool-call log: also list calls whose decision changes")
     p_diff.set_defaults(func=cmd_diff)
 
+    p_guide = subparsers.add_parser("guide", help="Step-by-step guided tours (same content as ? in the app)")
+    from .guide import TOURS
+
+    p_guide.add_argument("topic", nargs="?", choices=list(TOURS), help="Tour to show (omit to list them)")
+    p_guide.set_defaults(func=cmd_guide)
+
+    p_upd = subparsers.add_parser("update-check", help="Check GitHub for a newer PlumbGate release "
+                                                        "(off when PLUMBGATE_NO_UPDATE_CHECK is set)")
+    p_upd.set_defaults(func=cmd_update_check)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
     argv = list(sys.argv[1:] if argv is None else argv)
     debug = os.environ.get("PLUMB_DEBUG", "") not in ("", "0")
     if argv[:1] == ["--debug"]:  # the only global option that can precede `run -- COMMAND`

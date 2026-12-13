@@ -23,7 +23,7 @@ from plumbgate.paths import (
 
 
 _THEME_VALUES = ("system", "dark", "light")
-_KNOWN_KEYS = {"theme", "reviewer", "geometry", "splitters", "sync_plumbcenter_theme"}
+_KNOWN_KEYS = {"theme", "reviewer", "geometry", "splitters", "sync_plumbcenter_theme", "check_updates"}
 _THEME_ALIASES = {"auto": "system", "default": "system"}
 
 
@@ -67,6 +67,7 @@ class GuiContext(QObject):
             "geometry": "",
             "splitters": {},
             "sync_plumbcenter_theme": True,
+            "check_updates": True,
         }
         self._extra: dict = {}
         self.settings_warning: str | None = self._load_settings()
@@ -143,6 +144,16 @@ class GuiContext(QObject):
         self._save_settings()
         if enabled:
             self._apply_plumbcenter_theme()
+
+    def check_updates(self) -> bool:
+        """Whether the app may ask GitHub for a newer release at start-up (and the env var allows it)."""
+        from plumbgate.updater import disabled_by_env
+
+        return bool(self._data.get("check_updates", True)) and not disabled_by_env()
+
+    def set_check_updates(self, enabled: bool) -> None:
+        self._data["check_updates"] = bool(enabled)
+        self._save_settings()
 
     def splitter_state(self, name: str) -> str:
         value = self._data.get("splitters", {}).get(name, "")
@@ -308,6 +319,8 @@ class GuiContext(QObject):
         )
         sync = raw.get("sync_plumbcenter_theme", True)
         self._data["sync_plumbcenter_theme"] = sync if isinstance(sync, bool) else True
+        updates = raw.get("check_updates", True)
+        self._data["check_updates"] = updates if isinstance(updates, bool) else True
         self._extra = {key: value for key, value in raw.items() if key not in _KNOWN_KEYS}
         return None
 
@@ -320,6 +333,7 @@ class GuiContext(QObject):
                 "geometry": self.geometry_hex(),
                 "splitters": dict(self._data.get("splitters", {})),
                 "sync_plumbcenter_theme": self.sync_plumbcenter_theme(),
+                "check_updates": bool(self._data.get("check_updates", True)),
             }
         )
         path = self._settings_path
