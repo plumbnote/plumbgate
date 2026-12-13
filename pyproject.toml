@@ -4,9 +4,10 @@ dynamic = ["version"]
 description = "Deterministic policy and human approval for AI agent tool calls: default-deny engine, single-use approvals, tamper-evident audit log, desktop app"
 readme = "README.md"
 license = "MIT"
-requires-python = ">=3.9"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
 authors = [
-    { name = "Plumbnote" },
+    { name = "Nikolas Stepan / Plumbnote" },
 ]
 keywords = ["agent-governance", "approval-workflows", "policy-as-code", "ai-agents", "mcp", "human-in-the-loop", "pyside6"]
 classifiers = [
@@ -16,10 +17,9 @@ classifiers = [
     "Intended Audience :: Developers",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Security",
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
@@ -32,7 +32,7 @@ Changelog = "https://github.com/plumbnote/plumbgate/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 gui = [
-    "PySide6-Essentials>=6.6; python_version>='3.9'",
+    "PySide6-Essentials>=6.6",
 ]
 dev = [
     "pytest>=7.0",

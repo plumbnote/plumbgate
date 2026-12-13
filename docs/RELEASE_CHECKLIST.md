@@ -8,7 +8,7 @@ Use this checklist before tagging a `vX.Y.Z` release or publishing a GitHub rele
 
 ## 1. Automated Test Suite
 
-- [ ] **Core unit tests (stdlib-only, Python 3.9–3.12, no PySide6):**
+- [ ] **Core unit tests (stdlib-only, Python 3.11–3.13, no PySide6):**
   ```sh
   python -m unittest discover -s tests -v
   ```
@@ -25,8 +25,8 @@ Use this checklist before tagging a `vX.Y.Z` release or publishing a GitHub rele
   Last line must be `Demo passed: 1 allowed, 1 approved and executed exactly once, 7 blocked.`
 - [ ] **Adversarial and race suites pass on Windows and Linux** (part of the core suite: `tests/test_adversarial.py`, `tests/test_mcp_proxy.py`).
 - [ ] **Installer default version** (`install.ps1`, `install.sh`, README pin) points at the tag being released.
-- [ ] **PyPI trusted publisher** is registered for owner `plumbnote`, repository `plumbgate`, workflow `publish.yml`, environment `pypi` (founder-side, pending as of 1.2.0 preparation).
-- [ ] **Offscreen GUI tests (Ubuntu + Windows, Python 3.9+):**
+- [ ] **PyPI trusted publisher** is registered for owner `plumbnote`, repository `plumbgate`, workflow `publish.yml`, environment `pypi` (not registered yet: PyPI allows at most 3 pending publishers per account; register it once a slot is free).
+- [ ] **Offscreen GUI tests (Ubuntu + Windows, Python 3.11+):**
   ```sh
   QT_QPA_PLATFORM=offscreen python -m pytest tests_gui -q
   ```
@@ -75,7 +75,7 @@ Use this checklist before tagging a `vX.Y.Z` release or publishing a GitHub rele
 - [ ] `plumbgate/__init__.py`: `__version__ == "<version>"`.
 - [ ] `PlumbGate.exe --version` prints `PlumbGate <version>`.
 - [ ] `CHANGELOG.md` has a complete `[<version>]` Keep a Changelog entry.
-- [ ] `LICENSE` is MIT with `Copyright (c) 2026 Plumbnote`.
+- [ ] `LICENSE` is MIT with `Copyright (c) 2026 Nikolas Stepan / Plumbnote`.
 - [ ] `README.md` screenshots (`assets/screenshots/*_{dark,light}.png`) render properly on GitHub and all CLI/demo/test commands work verbatim.
 
 ---
@@ -103,8 +103,6 @@ Use this checklist before tagging a `vX.Y.Z` release or publishing a GitHub rele
 ## 6. CI Green on `main`
 
 - [ ] Confirm all GitHub Actions jobs on `main` HEAD are **green** (`gh run list --branch main --limit 1`):
-  - `Core tests (Python 3.9)`
-  - `Core tests (Python 3.10)`
   - `Core tests (Python 3.11)`
   - `Core tests (Python 3.12)`
   - `GUI tests (ubuntu-latest)`
@@ -148,5 +146,5 @@ Use this checklist before tagging a `vX.Y.Z` release or publishing a GitHub rele
 
 - **Unsigned Windows binary:** `PlumbGate.exe` is not Authenticode-signed in <version>; Windows SmartScreen may display an "Unknown publisher" prompt on first launch.
 - **Local file storage:** `queue.json` and `audit.jsonl` use atomic local file writes (`os.replace`) intended for single-machine, low-concurrency agent workflows rather than distributed multi-writer deployments.
-- **Python version split:** Core engine, CLI, and `demo/run.py` and the optional PySide6 desktop GUI support **Python 3.9+**.
+- **Python version split:** Core engine, CLI, and `demo/run.py` and the optional PySide6 desktop GUI support **Python 3.11+**.
 - **Read-only provider sync:** `~/.plumbnote/providers.json` is strictly read-only metadata for display; PlumbGate does not edit provider configs or read secrets/keyring.

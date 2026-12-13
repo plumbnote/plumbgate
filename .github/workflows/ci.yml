@@ -17,7 +17,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-22.04]
-        python-version: ["3.9", "3.10", "3.11", "3.12"]
+        python-version: ["3.11", "3.12", "3.13"]
         include:
           # File locking differs per OS (flock vs msvcrt, and flock on macOS); run the race tests on all three.
           - os: windows-latest
@@ -149,6 +149,12 @@ jobs:
             Write-Error "PlumbGate.exe --selftest failed with exit code $LASTEXITCODE"
             exit 1
           }
+      - name: Build the unsigned Microsoft Store package (MSIX)
+        run: |
+          pip install pillow
+          python packaging/msix/build_msix.py dist\PlumbGate PlumbGate-ci-x64.msix
+          if ($LASTEXITCODE -ne 0) { Write-Error "MSIX build failed"; exit 1 }
+          if (!(Test-Path PlumbGate-ci-x64.msix)) { Write-Error "MSIX not created"; exit 1 }
       - name: Upload Windows build artifact
         uses: actions/upload-artifact@v7
         with:

@@ -44,7 +44,7 @@ class ExitCodeTests(unittest.TestCase):
 
     # 0
     def test_allowed_check_exits_0(self):
-        self.assertEqual(self.cli("check", "--policy", str(POLICY), "read_order", "--param", "order_id=A-1")[0], 0)
+        self.assertEqual(self.cli("check", "--policy", str(POLICY), "read_order", "--param", "order_id=A-1001")[0], 0)
 
     # 1
     def test_denied_exits_1(self):

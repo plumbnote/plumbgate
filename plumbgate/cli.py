@@ -136,12 +136,12 @@ def cmd_test(args: argparse.Namespace) -> int:
 
 
 def cmd_lint(args: argparse.Namespace) -> int:
-    """Report unreachable / conflicting rules. Exit 1 if any."""
+    """Report unconstrained allow rules and unreachable / conflicting rules. Exit 1 if any."""
     warnings = load_named(args.policy).lint()
     for warning in warnings:
         print(warning)
     if not warnings:
-        print("no conflicts: every rule is reachable")
+        print("no warnings: every allow rule has a params schema and every rule is reachable")
     return EXIT_DENIED if warnings else EXIT_OK
 
 
@@ -376,7 +376,7 @@ Set PLUMB_DEBUG=1 or pass --debug for tracebacks.""",
     p_test.add_argument("testfile", help="Test file path")
     p_test.set_defaults(func=cmd_test)
 
-    p_lint = subparsers.add_parser("lint", help="[simulation] Find conflicting / unreachable rules")
+    p_lint = subparsers.add_parser("lint", help="[simulation] Find unconstrained allow rules and conflicting / unreachable rules")
     p_lint.add_argument("policy", help="Policy file path")
     p_lint.set_defaults(func=cmd_lint)
 

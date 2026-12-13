@@ -133,15 +133,18 @@ class TestPolicyConflicts(unittest.TestCase):
         ]})
         self.assertEqual(policy.evaluate("pay", {"currency": "USD"}).decision, "deny")
         self.assertEqual(policy.evaluate("pay", {"currency": "EUR"}).decision, "allow")
-        warnings = policy.lint()
+        warnings = [w for w in policy.lint() if "[unconstrained]" not in w]
         self.assertEqual(len(warnings), 2)
         self.assertIn("rule 2", warnings[0])
         self.assertIn("conflict", warnings[0])
         self.assertIn("rule 3", warnings[1])
         self.assertIn("redundant", warnings[1])
 
-    def test_clean_policy_has_no_lint_warnings(self):
-        self.assertEqual(Policy.from_dict(POLICY).lint(), [])
+    def test_lint_warns_only_about_allow_rules_without_a_params_schema(self):
+        self.assertEqual(Policy.from_dict(POLICY).lint(), [
+            "rule 2 (set_flag -> allow) has no 'params' schema: it allows any parameters and values [unconstrained]",
+            "rule 4 (free_form -> allow) has no 'params' schema: it allows any parameters and values [unconstrained]",
+        ])
 
 
 class TestPromptInjection(Base):

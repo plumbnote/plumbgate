@@ -148,3 +148,14 @@ def test_filter_checkbox_and_last_header_are_readable(ctx, qapp):
     header = page.findChild(QTableWidget, "auditTable").horizontalHeader()
     assert header.defaultAlignment() & Qt.AlignLeft
     qapp.setStyleSheet("")
+
+
+def test_times_are_shown_in_local_time_like_the_date_filter():
+    from datetime import datetime, timezone
+
+    from plumbgate.gui.pages.audit_trail import _short_ts
+
+    local = datetime(2026, 1, 1, 23, 30, tzinfo=timezone.utc).astimezone().strftime("%Y-%m-%d %H:%M")
+    assert _short_ts("2026-01-01T23:30:00Z") == local
+    assert _short_ts("2026-01-01T23:30:00") == local  # no offset: audit times are UTC
+    assert _short_ts("not a time") == "not a time"

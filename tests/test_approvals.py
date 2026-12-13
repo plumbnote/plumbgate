@@ -198,6 +198,34 @@ class TestApprovalQueue(unittest.TestCase):
         self.assertIn("is approved, but its audit entry was NOT written", str(ctx.exception))
         self.assertEqual(self.queue.get(req.id).status, "approved")
 
+    def test_old_resolved_requests_are_pruned_on_open_and_pending_never(self):
+        old, recent = "2020-01-01T00:00:00Z", "2999-01-01T00:00:00Z"
+        ids = {}
+        for name in ("pending", "approved", "rejected", "consumed", "expired", "fresh_rejected"):
+            ids[name] = self.queue.submit("a", {"n": name}, "p").id
+        self.queue.approve(ids["approved"], "r")
+        self.queue.reject(ids["rejected"], "r")
+        self.queue.reject(ids["fresh_rejected"], "r")
+        self.queue.approve(ids["consumed"], "r")
+        self.queue.consume(ids["consumed"], "a", {"n": "consumed"})
+        data = json.loads(self.queue_path.read_text(encoding="utf-8"))
+        for req in data["requests"]:
+            if req["id"] in (ids["pending"], ids["approved"]):
+                req["requested_at"] = old  # still open: never pruned, whatever its age
+            elif req["id"] == ids["expired"]:
+                req["requested_at"], req["expires_at"] = old, old
+            elif req["id"] != ids["fresh_rejected"]:
+                req["reviewed_at"] = old
+                req["consumed_at"] = old if req["consumed_at"] else None
+        data["requests"].append({"broken": True})
+        self.queue_path.write_text(json.dumps(data), encoding="utf-8")
+        with self.assertWarns(UserWarning):
+            ApprovalQueue(self.queue_path)
+        kept = json.loads(self.queue_path.read_text(encoding="utf-8"))["requests"]
+        self.assertEqual({r.get("id") for r in kept},
+                         {ids["pending"], ids["approved"], ids["fresh_rejected"], None})
+        self.assertIn({"broken": True}, kept)
+
     def test_cli_list_reports_a_corrupt_queue_instead_of_no_requests(self):
         # PG-15
         import contextlib
