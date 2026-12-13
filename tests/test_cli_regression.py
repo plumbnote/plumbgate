@@ -49,11 +49,11 @@ class TestCLIExitCodes(unittest.TestCase):
         self.assertEqual(
             run_cli(["check", "--policy", str(POLICY), "refund_order", "--param", "order_id=A-1001",
                      "--param-json", "amount=40"])[0],
-            3,
+            4,
         )
         self.assertEqual(
             run_cli(["check", "--policy", str(POLICY), "delete_order"])[0],
-            4,
+            1,
         )
 
     def test_test_pass_and_fail_exit_codes(self) -> None:

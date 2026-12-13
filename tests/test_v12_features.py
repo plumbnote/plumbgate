@@ -73,18 +73,18 @@ class TestCliAdditions(unittest.TestCase):
 
     def test_simulation_commands_say_so_and_leave_no_trace(self):
         code, out, err = run_cli(["check", "--policy", self.policy, "refund_order", "--param-json", "amount=40"])
-        self.assertEqual(code, 3)
+        self.assertEqual(code, 4)
         self.assertIn(SIMULATION_NOTE, err)
         self.assertFalse(Path(self.queue).exists() or Path(self.audit).exists())
 
     def test_run_is_labelled_enforced_and_explains_the_block(self):
         base = ["run", "--policy", self.policy, "--queue", self.queue, "--audit", self.audit]
         code, _, err = run_cli(base + ["refund_order", "--param-json", "amount=9000", "--", sys.executable, "-c", "raise SystemExit(9)"])
-        self.assertEqual(code, 4)
+        self.assertEqual(code, 1)
         self.assertIn("[ENFORCED]", err)
         self.assertIn("above the maximum", err)
         code, out, err = run_cli(base + ["refund_order", "--param-json", "amount=40", "--", sys.executable, "-c", "raise SystemExit(9)"])
-        self.assertEqual(code, 3)
+        self.assertEqual(code, 4)
         self.assertIn("command NOT run", err)
         request_id = out.strip()
 
@@ -93,7 +93,7 @@ class TestCliAdditions(unittest.TestCase):
         self.assertEqual((code, out.strip()), (0, f"cancelled {request_id}"))
         code, _, err = run_cli(base + ["--approval-id", request_id, "refund_order", "--param-json", "amount=40",
                                        "--", sys.executable, "-c", "raise SystemExit(9)"])
-        self.assertEqual(code, 4)
+        self.assertEqual(code, 1)
         self.assertIn("status=cancelled", err)
         code, out, _ = run_cli(["approvals", "--queue", self.queue, "list"])
         self.assertIn("cancelled", out)

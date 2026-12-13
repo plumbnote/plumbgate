@@ -11,7 +11,7 @@ Prepared on branch `improve/mvp-maturation`; not tagged or published.
 
 ### Upgrade notes (breaking)
 
-- Exit codes follow the table shared by all Plumb apps (README, "Exit codes"). `test` with an unreadable or invalid test file, `approvals approve|reject|cancel` that fails (unknown id, already decided, expired, bad reviewer) and `run` when the gate itself fails (not the wrapped command) now exit `2` (were `1`). `1` still means a check found something: a failing test, a lint warning, a broken audit chain, a `simulate --fail-on` hit or a `diff` that changed. `3` (held) and `4` (denied) are unchanged.
+- Exit codes follow the suite table (README, "Exit codes"). **Denied is now `1` (was `4`) and held for approval is now `4` (was `3`).** Usage and input errors (bad flags, missing or invalid policy / test / queue file, unknown request id) exit `2`; runtime errors (busy or unwritable queue or audit log, a program that cannot be found or started, an internal error) exit `3` (some were `2`); Ctrl+C exits `130`. Errors are one line on stderr; `--debug` or `PLUMB_DEBUG=1` shows the traceback. `run` and `mcp-proxy` still pass the wrapped program's own code through.
 
 ### Strict review fixes (round 2)
 

@@ -71,19 +71,19 @@ class TestCLI(unittest.TestCase):
 
     def test_check_approval(self):
         code, out, err = self.run_cli(["check", "--policy", str(self.policy_path), "refund_order"])
-        self.assertEqual(code, 3)
+        self.assertEqual(code, 4)
         self.assertIn("refund_order", out)
         self.assertIn("request_approval", out)
 
     def test_check_deny(self):
         code, out, err = self.run_cli(["check", "--policy", str(self.policy_path), "delete_order"])
-        self.assertEqual(code, 4)
+        self.assertEqual(code, 1)
         self.assertIn("delete_order", out)
         self.assertIn("deny", out)
 
     def test_check_unlisted_deny(self):
         code, out, err = self.run_cli(["check", "--policy", str(self.policy_path), "unknown_action"])
-        self.assertEqual(code, 4)
+        self.assertEqual(code, 1)
         self.assertIn("unknown_action", out)
         self.assertIn("deny", out)
 
@@ -92,7 +92,7 @@ class TestCLI(unittest.TestCase):
             "check", "--policy", str(self.policy_path),
             "refund_order", "--param", "currency=EUR"
         ])
-        self.assertEqual(code, 3)
+        self.assertEqual(code, 4)
 
     def test_test_pass(self):
         code, out, err = self.run_cli(["test", str(self.test_path)])
@@ -192,7 +192,7 @@ class TestCLI(unittest.TestCase):
             "--audit", str(self.audit_path),
             "delete_order", "--", sys.executable, "-c", "print(1)"
         ])
-        self.assertEqual(code, 4)
+        self.assertEqual(code, 1)
 
     def test_run_approval_creates_request(self):
         code, out, err = self.run_cli([
@@ -201,7 +201,7 @@ class TestCLI(unittest.TestCase):
             "--audit", str(self.audit_path),
             "refund_order", "--", sys.executable, "-c", "print(1)"
         ])
-        self.assertEqual(code, 3)
+        self.assertEqual(code, 4)
         # Should print request ID
         self.assertEqual(len(out.strip()), 32)  # uuid4 hex
 
@@ -214,7 +214,7 @@ class TestCLI(unittest.TestCase):
         cmd = ["refund_order", "--param", "order_id=123", "--param-json", "amount=50",
                "--", sys.executable, "-c", "print(42)"]
         code, out, _ = self._run(*cmd)
-        self.assertEqual(code, 3)
+        self.assertEqual(code, 4)
         queue = ApprovalQueue(self.queue_path)
         queue.approve(out.strip(), "reviewer1")
         code, out2, err = self._run("--approval-id", out.strip(), *cmd)
@@ -233,7 +233,7 @@ class TestCLI(unittest.TestCase):
         queue.approve(request_id, "reviewer1")
         other = [sys.executable, "-c", f"open({str(marker)!r}, 'w').write('99999')"]
         code, _, err = self._run("--approval-id", request_id, *approved[:3], "--", *other)
-        self.assertEqual(code, 4)
+        self.assertEqual(code, 1)
         self.assertIn("fingerprint mismatch", err)
         self.assertFalse(marker.exists())
         self.assertEqual(queue.get(request_id).status, "approved")  # still usable for the approved command
@@ -277,19 +277,19 @@ class TestCLI(unittest.TestCase):
     def test_run_refuses_a_command_that_is_not_found(self):
         # No unbound OS lookup at launch, and no request queued for a command that cannot start.
         code, _, err = self._run("refund_order", "--", "no-such-command-plumbgate-test")
-        self.assertEqual(code, 2)
+        self.assertEqual(code, 3)
         self.assertIn("command not found", err)
         self.assertEqual(ApprovalQueue(self.queue_path).list(), [])
 
     def test_run_refuses_a_param_named_argv(self):
         code, _, _ = self._run("read_order", "--param", "argv=x", "--", sys.executable, "-c", "print(1)")
-        self.assertEqual(code, 4)
+        self.assertEqual(code, 1)
 
     def test_run_params_are_not_swallowed_into_command(self):
         # --param after the action must bind to the approval fingerprint, not leak into the command
         code, out, err = self._run("refund_order", "--param", "order_id=123", "--param-json", "amount=50",
                                    "--", sys.executable, "-c", "print(42)")
-        self.assertEqual(code, 3)
+        self.assertEqual(code, 4)
         from plumbgate.approvals import ApprovalQueue
         req = ApprovalQueue(self.queue_path).list()[0]
         self.assertEqual(req.params, {"order_id": "123", "amount": 50,
@@ -308,7 +308,7 @@ class TestCLI(unittest.TestCase):
             code, _, err = self._run("--approval-id", request_id, "refund_order", "--", sys.executable, "-c", "print(1)")
         finally:
             os.chdir(old)
-        self.assertEqual(code, 4)
+        self.assertEqual(code, 1)
         self.assertIn("fingerprint mismatch", err)
 
     def test_params_stay_strings_unless_typed(self):
@@ -318,7 +318,7 @@ class TestCLI(unittest.TestCase):
             {"action": "refund", "decision": "allow"}]}))
         for value in ("007", "1_000", " 5", "true", "null", ""):
             code, _, _ = self.run_cli(["check", "--policy", str(self.policy_path), "refund", "--param", f"account={value}"])
-            self.assertEqual(code, 4 if value == "007" else 0, value)
+            self.assertEqual(code, 1 if value == "007" else 0, value)
         from plumbgate.cli import _parse_params
         self.assertEqual(_parse_params(["a=1"], ["b=1", "c=true", "d=\"x\"", "e=[1]"]),
                          {"a": "1", "b": 1, "c": True, "d": "x", "e": [1]})
@@ -346,7 +346,7 @@ class TestCLI(unittest.TestCase):
         with mock.patch.dict(os.environ, {"PLUMBGATE_HOME": str(home)}):
             code, out, _ = self.run_cli(["run", "--policy", str(self.policy_path), "refund_order",
                                          "--", sys.executable, "-c", "print(1)"])
-            self.assertEqual(code, 3)
+            self.assertEqual(code, 4)
             self.assertIn(out.strip(), (home / "queue.json").read_text())
             code, out2, _ = self.run_cli(["approvals", "approve", out.strip(), "--reviewer", "a"])
             self.assertEqual(code, 0)
@@ -373,7 +373,7 @@ class TestCLI(unittest.TestCase):
             "refund_order", "--param", "order_id=123", "--param", "amount=500",
             "--", sys.executable, "-c", "print(1)"
         ])
-        self.assertEqual(code, 4)
+        self.assertEqual(code, 1)
 
     def test_audit_export_jsonl(self):
         from plumbgate.audit import AuditLog

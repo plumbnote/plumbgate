@@ -214,7 +214,7 @@ Core works with **Python 3.9+ standard library only** (no `pip install` required
 Enforcement. `--queue` and `--audit` default to `queue.json` and `audit.jsonl` in the data directory (`~/.plumbgate` or `$PLUMBGATE_HOME`), the same files the desktop app shows, so held calls appear in its Approval Queue page:
 
 ```sh
-# Run a command only if the policy permits it (exit: command's code, 3=held for approval, 4=denied, 2=could not do it)
+# Run a command only if the policy permits it (exit: the command's own code once it ran; 1=denied, 4=held for approval, 2=bad input, 3=could not start it)
 plumbgate run --policy policies/support-refunds.json read_order --param order_id=A-1001 -- python -c "print('ok')"
 
 # A held call prints its request id. Review it, then re-run the identical call (same params, same command) with the id:
@@ -232,27 +232,33 @@ plumbgate audit export --format md
 
 Pass `--queue FILE --audit FILE` to use other files (`approvals` writes review events to the default audit log only when neither option is given).
 
-What `run` gates: the policy evaluates the action name and the `--param` values you declare. The command line after `--` is bound into the request as the parameter `argv`: the reviewer sees it in the queue, the approval fingerprint covers it, the audit log records it, and `run` executes exactly that `argv`. The working directory (`cwd`) and the absolute path of the program `argv[0]` resolves to on `PATH` (`exe`) are bound the same way. An approval for `refund_order amount=40 -- ./refund.sh A-1001 40` therefore cannot run another command line, from another directory or with another program first on `PATH`; any of those is refused with `fingerprint mismatch`. Not bound: the contents of the files the command runs or reads (an edited `refund.sh` still runs under the approval) and the environment variables it inherits. The policy itself does not look at `argv`, so for `allow` rules the command is whatever the caller passes: `run` only enforces anything when the agent cannot run commands except through it (for example a tool definition whose command is fixed). `argv`, `cwd` and `exe` are reserved, so `--param argv=...` (and the others) is refused. A program that is not found on `PATH` is refused before anything is queued (exit 2), so the OS never does its own lookup at launch. On Windows, a `.bat` / `.cmd` program is refused (exit 2) when any argument contains `"` `%` `&` `|` `<` `>` `^` `!` or a line break, because `cmd.exe` re-parses its command line and one approved argument such as `a"&del x` would run a second command.
+What `run` gates: the policy evaluates the action name and the `--param` values you declare. The command line after `--` is bound into the request as the parameter `argv`: the reviewer sees it in the queue, the approval fingerprint covers it, the audit log records it, and `run` executes exactly that `argv`. The working directory (`cwd`) and the absolute path of the program `argv[0]` resolves to on `PATH` (`exe`) are bound the same way. An approval for `refund_order amount=40 -- ./refund.sh A-1001 40` therefore cannot run another command line, from another directory or with another program first on `PATH`; any of those is refused with `fingerprint mismatch`. Not bound: the contents of the files the command runs or reads (an edited `refund.sh` still runs under the approval) and the environment variables it inherits. The policy itself does not look at `argv`, so for `allow` rules the command is whatever the caller passes: `run` only enforces anything when the agent cannot run commands except through it (for example a tool definition whose command is fixed). `argv`, `cwd` and `exe` are reserved, so `--param argv=...` (and the others) is refused. A program that is not found on `PATH` is refused before anything is queued (exit 3), so the OS never does its own lookup at launch. On Windows, a `.bat` / `.cmd` program is refused (exit 2) when any argument contains `"` `%` `&` `|` `<` `>` `^` `!` or a line break, because `cmd.exe` re-parses its command line and one approved argument such as `a"&del x` would run a second command.
 
 Parameter types: `--param k=v` is always the string `"v"` (`account=007` stays `"007"`). Use `--param-json k=<json>` for numbers, booleans, null, lists or objects: `--param-json amount=40`, `--param-json notify=true`.
 
-Exit codes, the same in every Plumb app:
+### Exit codes
+
+The table shared by every Plumb app, plus one PlumbGate code (4):
 
 | Code | Meaning |
 |---|---|
-| 0 | Success. |
-| 1 | The check ran and found something (a broken handoff, a rejected or unconfirmed repair, a failed gate). |
-| 2 | Could not do it: wrong command line, or bad, missing, empty or corrupt input, an unknown app, or the operation or fetch failed. |
-| 3 | PlumbGate only: the call is held for approval. |
-| 4 | PlumbGate only: the call is denied. |
+| 0 | Success: allowed, tests pass, nothing found. |
+| 1 | Ran fine and the result is negative: the call is **denied** (`check`, `run`), or a check found something (a failing test, a lint warning, a broken audit chain, a `diff` that changed, a `simulate --fail-on` hit). |
+| 2 | Usage, configuration or input error: bad flags, a missing, unreadable or invalid policy / test / tool-call / queue file, an unknown or already decided request id, a `run` argument a batch file cannot take safely. |
+| 3 | Runtime or environment error: the queue is busy or cannot be written, the audit log cannot be written, the program after `--` cannot be found or started, or an internal error. |
+| 4 | PlumbGate only: the call is **held for approval** (`check`, `run`). Approve it, then re-run with `--approval-id`. |
 | 130 | Interrupted (Ctrl+C). |
 
-Exit codes of `run` share one channel with the wrapped command: if the command itself exits 2, 3 or 4, a script cannot tell that apart from "bad input", "held" or "denied". Check stderr (`[ENFORCED] ...`) or the audit log when that matters.
+Why held has its own code: "denied" is final, while "held" asks the caller to wait for a human and retry the identical call, so a script has to tell them apart. 4 is not used by the shared table, so it means only this.
+
+`run` and `mcp-proxy` pass the wrapped program's own exit code through once it ran (a program killed by a signal gives 128+N). That code shares the channel with the gate's own codes: if the command itself exits 1, 2, 3 or 4, a script cannot tell that apart from "denied", "bad input", "runtime error" or "held" by the code alone. When it was the gate, the command did not run and stderr has a line starting `[ENFORCED]` or `error:`; the audit log has the decision too.
+
+Errors print one line on stderr, never a traceback. Pass `--debug` (before the subcommand: `plumbgate --debug run ...`) or set `PLUMB_DEBUG=1` to see the traceback.
 
 Simulation (nothing runs, nothing is queued or audited):
 
 ```sh
-plumbgate check --policy policies/support-refunds.json refund_order --param order_id=A-1001 --param-json amount=40   # exit 0=allow, 3=request_approval, 4=deny
+plumbgate check --policy policies/support-refunds.json refund_order --param order_id=A-1001 --param-json amount=40   # exit 0=allow, 4=request_approval, 1=deny
 plumbgate test policies/support-refunds.tests.json                   # policy regression tests, exit 1 on any failure, 2 if the test file is bad
 plumbgate simulate --policy policies/support-refunds.json demo/calls.jsonl --fail-on deny   # replay a tool-call log
 plumbgate diff old-policy.json new-policy.json --calls demo/calls.jsonl   # rule changes + calls whose decision changes
