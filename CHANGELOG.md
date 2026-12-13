@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.3.2 - 2026-12-13
+
+### Fixed
+
+- Desktop app: banners are always one line tall. A longer message is cut off with "…" and shown in full on hover, so a two-line message no longer pushes the New/Open/Save toolbar down.
+- Desktop app: the simulator's matched rule has its own wrapping line, so a long result no longer widens the Simulator panel and moves **Send as test call**.
+
 ## 1.3.1 - 2026-12-13
 
 ### Added
