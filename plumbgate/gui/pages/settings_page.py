@@ -62,7 +62,12 @@ class SettingsPage(QWidget):
         self.sync_theme.setToolTip("When PlumbCenter changes its theme, PlumbGate follows. PlumbGate never writes to ~/.plumbnote.")
         form.addRow("Theme", self.theme_combo)
         form.addRow("", self.sync_theme)
+        self.update_check = QCheckBox("Check GitHub for a newer release at start-up")
+        self.update_check.setObjectName("updateCheck")
+        self.update_check.setToolTip("One request to api.github.com/repos/plumbnote/plumbgate/releases/latest; "
+                                     "nothing else is sent. PLUMBGATE_NO_UPDATE_CHECK=1 also turns it off.")
         form.addRow("Reviewer", self.reviewer)
+        form.addRow("Updates", self.update_check)
         form.addRow("Data directory", self.data_dir)
         integrity = QHBoxLayout()
         self.audit_integrity = QLabel()
@@ -112,6 +117,7 @@ class SettingsPage(QWidget):
         self.btn_refresh_providers.clicked.connect(self.refresh_providers)
         self.btn_verify_audit.clicked.connect(self.verify_audit)
         self.sync_theme.toggled.connect(self.ctx.set_sync_plumbcenter_theme)
+        self.update_check.toggled.connect(self.ctx.set_check_updates)
         self.ctx.providers_changed.connect(self.refresh_providers)
         self.ctx.theme_changed.connect(lambda _t: self._sync_theme_widgets())
 
@@ -160,6 +166,12 @@ class SettingsPage(QWidget):
         self.sync_theme.blockSignals(True)
         self.sync_theme.setChecked(self.ctx.sync_plumbcenter_theme())
         self.sync_theme.blockSignals(False)
+        from plumbgate.updater import disabled_by_env
+
+        self.update_check.blockSignals(True)
+        self.update_check.setChecked(self.ctx.check_updates())
+        self.update_check.setEnabled(not disabled_by_env())
+        self.update_check.blockSignals(False)
 
     def refresh_providers(self) -> None:
         """Reload read-only provider metadata without touching secrets or keyring."""

@@ -1,6 +1,6 @@
 """Integration pattern: put the Gate inside your agent's tool dispatcher.
 
-    python examples/agent_tool_loop.py
+    python examples/agent-tool-loop/agent_tool_loop.py
 
 `dispatch()` is the only place tools run. It is what you call from your agent loop for each
 tool call the model emits (OpenAI / Anthropic / LangChain style: a tool name plus a JSON
@@ -11,7 +11,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # run from a checkout without installing
 
 from plumbgate import ApprovalQueue, ApprovalRequired, AuditLog, Denied, Gate, Policy  # noqa: E402
 

@@ -1,0 +1,7 @@
+{
+  "policy": "../support-refunds/support-refunds.json",
+  "cases": [
+    {"action": "read_order", "params": {"order_id": "A-1001"}, "expect": "allow"},
+    {"action": "refund_order", "params": {"order_id": "A-1001", "amount": 40}, "expect": "allow"}
+  ]
+}

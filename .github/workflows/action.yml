@@ -1,0 +1,87 @@
+name: Action
+
+# Runs this repository's GitHub Action (action.yml) on its own examples, installing PlumbGate from
+# this checkout (`package: .`), and checks its outputs: a clean run exits 0, a failing policy test
+# exits 1 with a JUnit failure, and a call held for approval fails the step with exit code 4.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  clean:
+    name: Lint and test the example policies (exit 0, PR comment)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - id: gate
+        uses: ./
+        with:
+          package: .
+          policies: examples/support-refunds/support-refunds.json examples/policy-diff/*.json examples/mcp-proxy/policy.json
+          tests: examples/support-refunds/*.tests.json
+          check-policy: examples/support-refunds/support-refunds.json
+          checks: |
+            read_order --param order_id=A-1001
+      - name: Check outputs and reports
+        env:
+          CODE: ${{ steps.gate.outputs.exit-code }}
+          PASSED: ${{ steps.gate.outputs.passed }}
+          DIR: ${{ steps.gate.outputs.report-dir }}
+        run: |
+          [ "$CODE" = 0 ] && [ "$PASSED" = true ] || { echo "expected exit 0, got $CODE"; exit 1; }
+          for f in junit.xml report.md report.html report.json summary.md; do test -s "$DIR/$f"; done
+          [ "$(grep -c '<testcase ' "$DIR/junit.xml")" = 7 ] || { echo "expected 7 JUnit test cases"; exit 1; }
+
+  failing-test:
+    name: A failing policy test (exit 1, reported, not failed)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - id: gate
+        uses: ./
+        with:
+          package: .
+          tests: examples/support-refunds/support-refunds.tests.json examples/ci-reports/failing.tests.json
+          comment: 'false'
+          fail: 'false'
+          artifact-name: plumbgate-report-failing
+      - name: Check the failure is reported
+        env:
+          CODE: ${{ steps.gate.outputs.exit-code }}
+          DIR: ${{ steps.gate.outputs.report-dir }}
+        run: |
+          [ "$CODE" = 1 ] || { echo "expected exit 1, got $CODE"; exit 1; }
+          [ "$(grep -c '<testcase ' "$DIR/junit.xml")" = 9 ] || { echo "expected 9 JUnit test cases"; exit 1; }
+          [ "$(grep -c '<failure ' "$DIR/junit.xml")" = 1 ] || { echo "expected 1 JUnit failure"; exit 1; }
+
+  held:
+    name: A call held for approval (step fails with exit 4)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - id: gate
+        continue-on-error: true
+        uses: ./
+        with:
+          package: .
+          check-policy: examples/support-refunds/support-refunds.json
+          checks: |
+            read_order --param order_id=A-1001
+            refund_order --param order_id=A-1001 --param-json amount=40
+          comment: 'false'
+          artifact-name: plumbgate-report-held
+      - name: Check exit code 4 survived
+        env:
+          CODE: ${{ steps.gate.outputs.exit-code }}
+          OUTCOME: ${{ steps.gate.outcome }}
+        run: |
+          [ "$CODE" = 4 ] || { echo "expected exit-code 4, got $CODE"; exit 1; }
+          [ "$OUTCOME" = failure ] || { echo "expected the step to fail, got $OUTCOME"; exit 1; }

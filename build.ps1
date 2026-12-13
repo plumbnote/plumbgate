@@ -27,7 +27,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Core unit tests failed." }
 
     Write-Host "[PlumbGate] Running policy decision tests..."
-    & $Python -m plumbgate test policies/support-refunds.tests.json
+    & $Python -m plumbgate test examples/support-refunds/support-refunds.tests.json
     if ($LASTEXITCODE -ne 0) { throw "Policy decision tests failed." }
 
     if (Test-Path (Join-Path $Root "tests_gui")) {

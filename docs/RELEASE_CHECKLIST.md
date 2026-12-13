@@ -16,7 +16,7 @@ Use this checklist before tagging a `vX.Y.Z` release or publishing a GitHub rele
   - `tests/test_core_compat.py` confirms zero PySide6/PyQt imports in `plumbgate/*.py` and `from __future__ import annotations` present across all core modules.
 - [ ] **Policy decision tests (exit 0):**
   ```sh
-  python -m plumbgate test policies/support-refunds.tests.json
+  python -m plumbgate test examples/support-refunds/support-refunds.tests.json
   ```
 - [ ] **End-to-end demo (real engine, simulated agent/tools/reviewer) exits 0:**
   ```sh

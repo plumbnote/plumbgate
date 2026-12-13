@@ -1,0 +1,3 @@
+{
+  "mcpServers": { "plumbgate": { "type": "stdio", "command": "uvx", "args": ["plumbgate", "mcp"] } }
+}

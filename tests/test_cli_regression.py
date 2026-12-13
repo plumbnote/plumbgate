@@ -15,8 +15,8 @@ from plumbgate.audit import AuditLog, export_entries
 from plumbgate.cli import main
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-POLICY = REPO_ROOT / "policies" / "support-refunds.json"
-PASS_TESTS = REPO_ROOT / "policies" / "support-refunds.tests.json"
+POLICY = REPO_ROOT / "examples" / "support-refunds" / "support-refunds.json"
+PASS_TESTS = REPO_ROOT / "examples" / "support-refunds" / "support-refunds.tests.json"
 
 
 def run_cli(args: list[str]) -> tuple[int, str, str]:

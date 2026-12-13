@@ -1,0 +1,56 @@
+name: Pages
+
+# Builds the docs website (docs/: guides, blog, benchmark) with GitHub's Jekyll builder.
+# Pull requests only build it, so a broken page fails the check; pushes to main also publish it
+# to https://plumbnote.github.io/plumbgate/. Publishing needs Settings > Pages > Source:
+# "GitHub Actions" once (a maintainer setting).
+on:
+  push:
+    branches: [main]
+    paths: [docs/**, .github/workflows/pages.yml]
+  pull_request:
+    branches: [main]
+    paths: [docs/**, .github/workflows/pages.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Build the site from docs/
+        uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./docs
+          destination: ./_site
+      - name: Check the main pages were built
+        run: |
+          for page in index.html QUICKSTART.html CONNECT_YOUR_AGENT.html TROUBLESHOOTING.html WRITING_POLICIES.html \
+                      APPROVALS.html REPORTS.html GITHUB_ACTION.html PRIVACY.html BENCHMARK.html blog/index.html \
+                      blog/2026/12/13/plumbgate-1-2-0.html; do
+            test -s "_site/$page" || { echo "missing _site/$page"; exit 1; }
+          done
+          grep -q 'QUICKSTART.html' _site/index.html || { echo "relative links were not rewritten"; exit 1; }
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request'
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.repository == 'plumbnote/plumbgate'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

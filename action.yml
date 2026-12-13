@@ -1,0 +1,170 @@
+name: PlumbGate policy check
+description: Lint and test PlumbGate policies for AI agent tool calls; write JUnit, Markdown, HTML and JSON reports; comment on the pull request.
+author: Plumbnote
+branding:
+  icon: shield
+  color: green
+inputs:
+  policies:
+    description: Policy files to lint (space- or newline-separated; globs such as policies/*.json work). Lint warnings exit 1.
+    required: false
+    default: ''
+  tests:
+    description: Policy test files to run (space- or newline-separated; globs work). One report suite per file, one JUnit test case per policy test case.
+    required: false
+    default: ''
+  check-policy:
+    description: Policy used for the `checks` lines.
+    required: false
+    default: ''
+  checks:
+    description: 'One call per line, as `plumbgate check` arguments: `ACTION --param k=v --param-json n=1`. A call that is held for approval exits 4, a denied call 1. Values cannot contain spaces.'
+    required: false
+    default: ''
+  package:
+    description: What pip installs. Default the latest PlumbGate from PyPI; `.` installs the checked-out repository; `plumbgate==X.Y.Z` pins a version.
+    required: false
+    default: plumbgate
+  python-version:
+    description: Python version to set up (3.11 or newer).
+    required: false
+    default: '3.12'
+  out:
+    description: Directory for junit.xml, report.md, report.html, report.json and summary.md.
+    required: false
+    default: plumbgate-report
+  summary:
+    description: Add the results to the job summary.
+    required: false
+    default: 'true'
+  comment:
+    description: 'Post or update one results comment on the pull request: "auto" (pull request events only), "true" or "false". Needs `pull-requests: write`.'
+    required: false
+    default: auto
+  github-token:
+    description: Token used for the pull request comment.
+    required: false
+    default: ${{ github.token }}
+  upload:
+    description: Upload the report directory as a workflow artifact.
+    required: false
+    default: 'true'
+  artifact-name:
+    description: Name of the uploaded artifact (also tells several PlumbGate comments on one pull request apart).
+    required: false
+    default: plumbgate-report
+  fail:
+    description: Fail the step when a lint, test or check result is not clean. Set to false to only report. Input errors (exit 2, 3) always fail.
+    required: false
+    default: 'true'
+outputs:
+  exit-code:
+    description: 'PlumbGate exit code: 0 clean, 1 lint warning / failed test / denied check, 4 a check held for approval, 2 bad input, 3 runtime error. With several results the most serious wins: 3, 2, 4, 1.'
+    value: ${{ steps.run.outputs.exit-code }}
+  passed:
+    description: '"true" when the exit code is 0.'
+    value: ${{ steps.run.outputs.passed }}
+  report-dir:
+    description: Directory containing the reports.
+    value: ${{ inputs.out }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+      with:
+        python-version: ${{ inputs.python-version }}
+    - name: Install PlumbGate
+      shell: bash
+      env:
+        PG_PACKAGE: ${{ inputs.package }}
+      run: python -m pip install --quiet --disable-pip-version-check "$PG_PACKAGE"
+    - name: Lint, test and check policies
+      id: run
+      shell: bash
+      env:
+        PG_POLICIES: ${{ inputs.policies }}
+        PG_TESTS: ${{ inputs.tests }}
+        PG_CHECK_POLICY: ${{ inputs.check-policy }}
+        PG_CHECKS: ${{ inputs.checks }}
+        PG_OUT: ${{ inputs.out }}
+      run: |
+        set +e +o pipefail
+        shopt -s nullglob globstar
+        mkdir -p "$PG_OUT"
+        summary="$PG_OUT/summary.md"
+        codes=()
+        fail_setup() { echo "::error title=PlumbGate::$1"; echo "exit-code=2" >> "$GITHUB_OUTPUT"; echo "passed=false" >> "$GITHUB_OUTPUT"; exit 0; }
+        plumbgate --version || fail_setup "plumbgate did not install"
+        plumbgate test --help | grep -q -- '--format' || fail_setup "this PlumbGate version cannot write reports (plumbgate test --format); use a release newer than 1.2.0"
+        echo "## PlumbGate" > "$summary"
+        echo >> "$summary"
+        policies=($PG_POLICIES)
+        tests=($PG_TESTS)
+        if [ -n "$PG_POLICIES" ] && [ ${#policies[@]} -eq 0 ]; then fail_setup "no policy file matches: $PG_POLICIES"; fi
+        if [ -n "$PG_TESTS" ] && [ ${#tests[@]} -eq 0 ]; then fail_setup "no test file matches: $PG_TESTS"; fi
+        if [ -n "$PG_CHECKS" ] && [ -z "$PG_CHECK_POLICY" ]; then fail_setup "checks need check-policy"; fi
+        if [ ${#policies[@]} -gt 0 ] || [ -n "$PG_CHECKS" ]; then
+          echo "| Step | Result | Exit |" >> "$summary"
+          echo "|---|---|---|" >> "$summary"
+        fi
+        for policy in "${policies[@]}"; do
+          echo "::group::plumbgate lint $policy"
+          out=$(plumbgate lint "$policy" 2>&1); code=$?
+          echo "$out"; echo "::endgroup::"
+          codes+=("$code")
+          echo "| lint \`$policy\` | $(echo "$out" | head -n 1 | sed 's/|/\\|/g') | $code |" >> "$summary"
+        done
+        while IFS= read -r line; do
+          [ -z "${line// }" ] && continue
+          read -ra words <<< "$line"
+          echo "::group::plumbgate check --policy $PG_CHECK_POLICY $line"
+          out=$(plumbgate check --policy "$PG_CHECK_POLICY" "${words[@]}" 2>&1); code=$?
+          echo "$out"; echo "::endgroup::"
+          codes+=("$code")
+          echo "| check \`$(echo "$line" | sed 's/|/\\|/g')\` | $(echo "$out" | head -n 1 | sed 's/|/\\|/g') | $code |" >> "$summary"
+        done <<< "$PG_CHECKS"
+        if [ ${#tests[@]} -gt 0 ]; then
+          plumbgate test "${tests[@]}" --format junit --format md --format html --format json --out "$PG_OUT"
+          code=$?
+          codes+=("$code")
+          echo >> "$summary"
+          if [ -f "$PG_OUT/report.md" ]; then sed 's/^## /### /' "$PG_OUT/report.md" >> "$summary"; else echo "plumbgate test exited $code without a report" >> "$summary"; fi
+        fi
+        final=0
+        for want in 3 2 4 1; do
+          for c in "${codes[@]}"; do if [ "$c" = "$want" ]; then final=$want; break 2; fi; done
+        done
+        for c in "${codes[@]}"; do case "$c" in 0|1|2|3|4) ;; *) final=3 ;; esac; done
+        case "$final" in
+          0) verdict="all clean" ;; 1) verdict="lint warnings, failed tests or a denied check" ;;
+          4) verdict="a check was held for approval" ;; *) verdict="invalid input or runtime error" ;;
+        esac
+        printf '\n**Result:** exit %s (%s)\n' "$final" "$verdict" >> "$summary"
+        echo "exit-code=$final" >> "$GITHUB_OUTPUT"
+        if [ "$final" = 0 ]; then echo "passed=true" >> "$GITHUB_OUTPUT"; else echo "passed=false" >> "$GITHUB_OUTPUT"; fi
+        exit 0
+    - name: Write the job summary
+      if: always() && inputs.summary == 'true'
+      shell: bash
+      env:
+        PG_OUT: ${{ inputs.out }}
+      run: if [ -f "$PG_OUT/summary.md" ]; then cat "$PG_OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"; fi
+    - name: Comment on the pull request
+      if: always() && steps.run.outputs.exit-code != '2' && (inputs.comment == 'true' || (inputs.comment == 'auto' && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target')))
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        PG_OUT: ${{ inputs.out }}
+        PG_KEY: ${{ inputs.artifact-name }}
+      run: python "$GITHUB_ACTION_PATH/scripts/action_comment.py" "$PG_OUT/summary.md" "$PG_KEY"
+    - name: Upload reports
+      if: always() && inputs.upload == 'true'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.out }}
+        if-no-files-found: ignore
+    - name: Fail on findings
+      if: steps.run.outputs.exit-code == '2' || steps.run.outputs.exit-code == '3' || (steps.run.outputs.exit-code != '0' && inputs.fail == 'true')
+      shell: bash
+      run: exit ${{ steps.run.outputs.exit-code }}

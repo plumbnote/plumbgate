@@ -52,6 +52,7 @@ def main(argv: list[str] | None = None) -> int:
         app.processEvents()
         return 0
     window.show()
+    window.start_update_check()  # background thread; off in Settings or with PLUMBGATE_NO_UPDATE_CHECK
     app._plumbgate_window = window  # type: ignore[attr-defined]
     if existing is None:
         return int(app.exec())

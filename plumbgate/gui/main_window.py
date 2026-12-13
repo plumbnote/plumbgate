@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import plumbgate
-from PySide6.QtCore import QByteArray, Qt, QTimer
+import threading
+
+from PySide6.QtCore import QByteArray, Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QHBoxLayout,
@@ -76,6 +78,8 @@ class NavButton(QPushButton):
 class MainWindow(QMainWindow):
     """Native shell for the four PlumbGate pages."""
 
+    update_checked = Signal(object)  # updater.UpdateResult, emitted from the check thread
+
     def __init__(self, ctx: GuiContext) -> None:
         super().__init__()
         self.ctx = ctx
@@ -97,6 +101,9 @@ class MainWindow(QMainWindow):
         self._timer.start()
         self.show_page(0)
         self._poll()
+        self.guide = None
+        self.update_checked.connect(self._show_update)
+        self.update_thread: threading.Thread | None = None  # app.main starts it after show()
 
     def _sync_nav_icons(self, mode: str) -> None:
         color = "#1c2838" if mode == "light" else "#d5efe8"
@@ -166,7 +173,15 @@ class MainWindow(QMainWindow):
         self.status_dir.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.status_version = QLabel(f"v{plumbgate.__version__}")
         self.status_version.setObjectName("statusVersion")
+        self.status_update = QLabel()
+        self.status_update.setObjectName("statusUpdate")
+        self.status_update.setOpenExternalLinks(True)
+        self.status_update.hide()
+        help_hint = QLabel("Press ? for a guided tour")
+        help_hint.setObjectName("statusHelpHint")
         status.addWidget(self.status_dir, 1)
+        status.addPermanentWidget(self.status_update)
+        status.addPermanentWidget(help_hint)
         status.addPermanentWidget(self.status_version)
 
     def show_page(self, index: int) -> None:
@@ -209,6 +224,54 @@ class MainWindow(QMainWindow):
         self.shortcut_palette.setContext(Qt.WindowShortcut)
         self.shortcut_palette.activated.connect(self.open_palette)
 
+        # ? opens the guide; a text field still receives a typed "?" (Qt gives it the key first).
+        self.shortcut_guide = QShortcut(QKeySequence("?"), self)
+        self.shortcut_guide.setObjectName("shortcutGuide")
+        self.shortcut_guide.setContext(Qt.WindowShortcut)
+        self.shortcut_guide.activated.connect(self.open_guide)
+        self.shortcut_help = QShortcut(QKeySequence("F1"), self)
+        self.shortcut_help.setObjectName("shortcutHelp")
+        self.shortcut_help.setContext(Qt.WindowShortcut)
+        self.shortcut_help.activated.connect(self.open_guide)
+
+    def open_guide(self, tour: str | None = None):
+        """Show the guided tour for the current screen (or `tour`)."""
+        from plumbgate.gui.guide_dialog import GuideDialog
+
+        if tour is None:
+            tour = ("policy", "queue", "audit", "settings")[self.stack.currentIndex()]
+        if self.guide is not None:
+            self.guide.close()
+            self.guide.outline.deleteLater()
+            self.guide.deleteLater()
+        self.guide = GuideDialog(self, tour)
+        self.guide.show()
+        return self.guide
+
+    def start_update_check(self) -> threading.Thread | None:
+        """Ask GitHub for the latest release on a daemon thread: start-up never waits for the network."""
+        if not self.ctx.check_updates():
+            return None
+        from plumbgate import updater
+
+        def work() -> None:
+            try:
+                self.update_checked.emit(updater.check())
+            except Exception:  # offline, rate-limited, window gone: say nothing
+                pass
+
+        thread = threading.Thread(target=work, name="plumbgate-update-check", daemon=True)
+        thread.start()
+        self.update_thread = thread
+        return thread
+
+    def _show_update(self, result) -> None:
+        if not result.update_available:
+            return
+        self.status_update.setText(f'<a href="{result.url}">PlumbGate {result.latest} is available</a>')
+        self.status_update.setToolTip(result.message)
+        self.status_update.show()
+
     def commands(self) -> list[Command]:
         """Everything the command palette can run."""
         cmds = [
@@ -220,6 +283,7 @@ class MainWindow(QMainWindow):
             Command("undo", "Undo rule edit", lambda: (self.show_page(0), self.page_policy.undo()), "Ctrl+Z"),
             Command("redo", "Redo rule edit", lambda: (self.show_page(0), self.page_policy.redo()), "Ctrl+Y"),
             Command("batch", "Batch simulate a tool-call log…", self._open_batch),
+            Command("guide", "Guided tour of this screen", self.open_guide, "?"),
             Command("refresh", "Refresh current page", lambda: self._call("refresh"), "F5"),
             Command("save", "Save policy", lambda: (self.show_page(0), self._call("save")), "Ctrl+S"),
             Command("open", "Open policy file…", lambda: (self.show_page(0), self._call("open_file")), "Ctrl+O"),

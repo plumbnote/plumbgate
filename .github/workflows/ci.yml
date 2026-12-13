@@ -32,15 +32,15 @@ jobs:
       - name: Run core unittest suite (stdlib only, no PySide6; includes adversarial, race and MCP proxy tests)
         run: python -m unittest discover -s tests -v
       - name: Run policy decision tests
-        run: python -m plumbgate test policies/support-refunds.tests.json
+        run: python -m plumbgate test examples/support-refunds/support-refunds.tests.json
       - name: Lint the example policy for unreachable rules
-        run: python -m plumbgate lint policies/support-refunds.json
+        run: python -m plumbgate lint examples/support-refunds/support-refunds.json
       - name: Run the end-to-end demo (self-checking)
         run: python demo/run.py
       - name: Run the integration example
-        run: python examples/agent_tool_loop.py
+        run: python examples/agent-tool-loop/agent_tool_loop.py
       - name: Dry-run the demo tool-call log
-        run: python -m plumbgate simulate --policy policies/support-refunds.json demo/calls.jsonl
+        run: python -m plumbgate simulate --policy examples/support-refunds/support-refunds.json demo/calls.jsonl
 
   gui-tests:
     name: GUI tests (${{ matrix.os }})
@@ -86,7 +86,7 @@ jobs:
           PLUMBGATE_SOURCE="file://$PWD" sh install.sh
           export PATH="$HOME/.local/bin:$PATH"
           plumbgate --version | grep -F "$(python -c 'import plumbgate; print(plumbgate.__version__)')"
-          plumbgate check --policy policies/support-refunds.json read_order
+          plumbgate check --policy examples/support-refunds/support-refunds.json read_order
           test -x "$HOME/.local/bin/plumbgate-gui"
           test -f "$(plumbgate skill path)"  # SKILL.md ships as package data
       - name: Run install.ps1 against this checkout
@@ -99,7 +99,7 @@ jobs:
           $expected = (python -c "import plumbgate; print(plumbgate.__version__)").Trim()
           $out = (& "$bin\plumbgate.exe" --version | Out-String).Trim()
           if ($out -ne "plumbgate $expected") { Write-Error "unexpected --version: $out"; exit 1 }
-          & "$bin\plumbgate.exe" check --policy policies/support-refunds.json read_order
+          & "$bin\plumbgate.exe" check --policy examples/support-refunds/support-refunds.json read_order
           if ($LASTEXITCODE -ne 0) { exit 1 }
           if (!(Test-Path "$bin\plumbgate-gui.exe")) { Write-Error "plumbgate-gui.exe missing"; exit 1 }
           if (!(Test-Path (& "$bin\plumbgate.exe" skill path))) { Write-Error "packaged SKILL.md missing"; exit 1 }

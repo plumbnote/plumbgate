@@ -1,0 +1,14 @@
+{
+  "name": "plumbgate",
+  "owner": { "name": "Plumbnote" },
+  "metadata": { "description": "PlumbGate: deterministic policy and human approval for AI agent tool calls." },
+  "plugins": [
+    {
+      "name": "plumbgate",
+      "source": "./plugins/plumbgate",
+      "description": "Read-only PlumbGate MCP server and skill: check tool calls against a policy, list held calls, verify the audit log.",
+      "version": "1.2.0",
+      "category": "security"
+    }
+  ]
+}

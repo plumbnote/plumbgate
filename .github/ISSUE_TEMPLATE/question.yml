@@ -1,0 +1,26 @@
+name: Question
+description: Ask how to do something with PlumbGate
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the [Quickstart](https://github.com/plumbnote/plumbgate/blob/main/docs/QUICKSTART.md) and
+        [Troubleshooting](https://github.com/plumbnote/plumbgate/blob/main/docs/TROUBLESHOOTING.md) first.
+        Never paste secrets, personal data or production audit logs.
+  - type: textarea
+    id: question
+    attributes:
+      label: What are you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What did you try?
+      description: Commands, a minimal policy, and what happened.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: plumbgate --version

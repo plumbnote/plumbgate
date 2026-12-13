@@ -28,3 +28,6 @@ desktop.ini
 .idea/
 *.swp
 *~
+
+# example output
+examples/ci-reports/out/
