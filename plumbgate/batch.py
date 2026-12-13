@@ -44,10 +44,7 @@ class BatchResult:
 
     @property
     def counts(self) -> dict[str, int]:
-        counts = {d: 0 for d in DECISIONS}
-        for row in self.rows:
-            counts[row.decision] = counts.get(row.decision, 0) + 1
-        return counts
+        return {d: sum(row.decision == d for row in self.rows) for d in DECISIONS}
 
     def by_action(self) -> dict[str, dict[str, int]]:
         table: dict[str, dict[str, int]] = {}

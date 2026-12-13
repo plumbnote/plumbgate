@@ -33,7 +33,7 @@ class Gate:
         self.policy = policy
         self.queue = queue
         self.audit = audit
-        self.redact = frozenset(redact)
+        self.redact = frozenset([redact] if isinstance(redact, str) else redact)
 
     def check(self, action: str, params: dict[str, Any] | None = None) -> Decision:
         """Evaluate and audit the decision without running anything."""
@@ -43,7 +43,7 @@ class Gate:
 
     def wrap(self, tool_fn: Callable[..., Any], action: str) -> Callable[..., Any]:
         """Wrap a tool function with policy enforcement. The wrapper takes ``approval_id=`` as a keyword."""
-        def wrapped(approval_id: str | None = None, **kwargs: Any) -> Any:
+        def wrapped(*, approval_id: str | None = None, **kwargs: Any) -> Any:
             return self.execute(tool_fn, action, kwargs, approval_id=approval_id)
         return wrapped
 
@@ -122,8 +122,9 @@ class Gate:
         fields = dict(action=action, decision=decision.decision, policy=self.policy.name, params=shown, **extra)
         try:
             result = tool_fn(**params)
-        except Exception as e:
-            self._record_executed(fields, outcome="error", reason=str(e))
+        except BaseException as e:  # Ctrl-C too: the approval is spent and the tool may have half-run
+            outcome = "error" if isinstance(e, Exception) else "interrupted"
+            self._record_executed(fields, outcome=outcome, reason=str(e) or type(e).__name__)
             raise
         self._record_executed(fields, outcome="success")
         return result

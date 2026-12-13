@@ -4,44 +4,37 @@
 
 [![CI](https://github.com/plumbnote/plumbgate/actions/workflows/ci.yml/badge.svg)](https://github.com/plumbnote/plumbgate/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/plumbnote/plumbgate?style=flat-square&color=76E2AD)](https://github.com/plumbnote/plumbgate/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-76E2AD?style=flat-square)](https://github.com/plumbnote/plumbgate/blob/main/LICENSE) ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-76E2AD?style=flat-square) ![Zero dependencies core](https://img.shields.io/badge/core-zero%20dependencies-76E2AD?style=flat-square)
 
-**Deterministic policy and human approval for AI agent tool calls.** PlumbGate sits between an agent and its tools. Every call gets one of three decisions *before* anything runs: `allow`, `deny`, or `request_approval` (held until a person approves that exact call). For developers and ops teams who let agents touch refunds, deletes, emails or production systems.
-
-> **Version note.** This README documents the unreleased 1.2.0 on `main`. The one-line installers and the pip command below install the latest published release, **v1.1.1**, which does not have `demo`, `mcp-proxy`, `lint`, `audit verify`, `cancel`, parameter constraints or the fixes listed in the [CHANGELOG](https://github.com/plumbnote/plumbgate/blob/main/CHANGELOG.md) (its approval consumption is not atomic). To try what is documented here, install from `main` as shown under [Install](#install).
-
-- **Default-deny policies as JSON**: anything not listed is denied; rules can constrain parameters (type, range, allowed values, pattern).
-- **Approvals bound to one exact call**: an approval covers one SHA-256 fingerprint of `(action, params)`, works once, expires, and can be revoked. Concurrent use is safe: exactly one caller wins.
-- **Deterministic**: the decision depends only on the policy file, the action name and the parameter values. No model is consulted, and nothing an agent writes into a parameter can change the outcome.
-- **Tamper-evident audit log**: every decision, review and execution is appended to a hash-chained JSONL file; `plumbgate audit verify` detects edited, removed or reordered entries within the file (not a rebuilt chain or a cut-off tail: keep the printed head hash somewhere else).
-- **Simulate before you enforce**: test files, batch replay of a real tool-call log, policy diff and lint. None of them run or record anything.
-- **Three ways to plug in**: a Python `Gate`, a `plumbgate run` command wrapper, and a stdio MCP proxy. Plus a native desktop app for policies, approvals and the audit trail.
+PlumbGate decides, before an AI agent's tool call runs, whether it is allowed, denied or held for a human to approve that exact call, and keeps a tamper-evident log of every decision.
 
 ## Install
 
-**Windows** (PowerShell):
+Windows (PowerShell):
 
 ```powershell
-irm https://raw.githubusercontent.com/plumbnote/plumbgate/main/install.ps1 | iex
+$env:PLUMBGATE_SOURCE='https://github.com/plumbnote/plumbgate/archive/refs/heads/main.zip'; irm https://raw.githubusercontent.com/plumbnote/plumbgate/main/install.ps1 | iex
 ```
 
-**macOS / Linux**:
+macOS / Linux:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/plumbnote/plumbgate/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/plumbnote/plumbgate/main/install.sh | PLUMBGATE_SOURCE=https://github.com/plumbnote/plumbgate/archive/refs/heads/main.zip sh
 ```
 
-Both need Python 3.9+. They install release **v1.1.1** (the default tag in the scripts; see the version note above) into a private virtualenv (`%LOCALAPPDATA%\PlumbGate` or `~/.local/share/plumbgate`), put `plumbgate` and `plumbgate-gui` on your PATH, and on Windows add a Start Menu shortcut. Read the scripts first if you like: [install.ps1](https://github.com/plumbnote/plumbgate/blob/main/install.ps1), [install.sh](https://github.com/plumbnote/plumbgate/blob/main/install.sh). Set `PLUMBGATE_VERSION=<tag>` to pick another release tag, or `PLUMBGATE_SOURCE=https://github.com/plumbnote/plumbgate/archive/refs/heads/main.zip` to install the current `main` (what this README documents). To uninstall, delete that folder (plus `~/.local/bin/plumbgate*` or the `%LOCALAPPDATA%\PlumbGate\bin` entry in your user PATH).
-
-Prefer pip? `pip install "plumbgate[gui] @ https://github.com/plumbnote/plumbgate/archive/refs/tags/v1.1.1.zip"` installs v1.1.1; use `.../archive/refs/heads/main.zip` for `main`. A standalone Windows `.exe` of the desktop app is attached to each [release](https://github.com/plumbnote/plumbgate/releases); it does not include the `plumbgate` CLI (`run`, `mcp-proxy`, `approvals`), which needs the Python install.
-
-## See it run
-
-One command, no install, no credentials, Python 3.9+ standard library only:
+Or with pipx:
 
 ```sh
-python demo/run.py        # from a checkout; `plumbgate demo` once installed
+pipx install "plumbgate[gui] @ https://github.com/plumbnote/plumbgate/archive/refs/heads/main.zip"
 ```
 
-The demo drives the **real** policy engine, gate, approval queue and audit log. The agent (a fixed script, no model), the tools (they only record that they ran) and the reviewer are **simulated** and labelled as such. It checks its own results and exits non-zero if any step misbehaves. Abridged output:
+All three need Python 3.9+ and install the current `main`, which this README documents. Details and other options: [Install details](#install-details).
+
+## First run
+
+```sh
+plumbgate demo
+```
+
+No account, key or config. It takes about a second and runs a support-desk agent through the **real** policy engine, gate, approval queue and audit log: a read is allowed, a refund is held until a reviewer approves it and then runs exactly once, a delete, an unknown tool, an over-limit refund and a prompt injection are blocked, and the audit log catches an edited entry. The agent (a fixed script, no model), the tools (they only record that they ran) and the reviewer are **simulated** and labelled as such. The demo checks its own results and exits non-zero if any step misbehaves. From a checkout, without installing: `python demo/run.py`. Abridged output:
 
 ```text
 1. Safe action: allowed by policy, runs immediately
@@ -74,9 +67,36 @@ The demo drives the **real** policy engine, gate, approval queue and audit log. 
   tamper test on a copy (amount 40 edited to 4000): DETECTED - line 4: entry was modified (hash mismatch)
 
 Demo passed: 1 allowed, 1 approved and executed exactly once, 7 blocked.
+
+Next: keep the demo files and try your own call against its policy:
+  plumbgate demo --dir demo-out
+  plumbgate check --policy demo-out/policies/support-desk-demo.json refund_order --param order_id=A-1001 --param-json amount=40 --explain
 ```
 
-Pass a directory (`python demo/run.py ./demo-out`) to keep the policy, queue and audit files and open them in the desktop app (`PLUMBGATE_HOME=./demo-out plumbgate-gui`).
+## Next steps
+
+- Keep the demo's files (`plumbgate demo --dir demo-out`) and open them in the desktop app: `PLUMBGATE_HOME=demo-out plumbgate-gui` (PowerShell: `$env:PLUMBGATE_HOME='demo-out'; plumbgate-gui`).
+- Write a policy for your own tools: [Policy format](#policy-format), then `plumbgate check --policy <file> <action> --explain` and `plumbgate test`.
+- Put it in front of a real agent: the Python `Gate`, `plumbgate run`, or `plumbgate mcp-proxy` ([Agent integration](#agent-integration)).
+
+## What it does
+
+PlumbGate sits between an agent and its tools. Every call gets one of three decisions *before* anything runs: `allow`, `deny`, or `request_approval` (held until a person approves that exact call). For developers and ops teams who let agents touch refunds, deletes, emails or production systems.
+
+- **Default-deny policies as JSON**: anything not listed is denied; rules can constrain parameters (type, range, allowed values, pattern).
+- **Approvals bound to one exact call**: an approval covers one SHA-256 fingerprint of `(action, params)`, works once, expires, and can be revoked. Concurrent use is safe: exactly one caller wins.
+- **Deterministic**: the decision depends only on the policy file, the action name and the parameter values. No model is consulted, and nothing an agent writes into a parameter can change the outcome.
+- **Tamper-evident audit log**: every decision, review and execution is appended to a hash-chained JSONL file; `plumbgate audit verify` detects edited, removed or reordered entries within the file (not a rebuilt chain or a cut-off tail: keep the printed head hash somewhere else).
+- **Simulate before you enforce**: test files, batch replay of a real tool-call log, policy diff and lint. None of them run or record anything.
+- **Three ways to plug in**: a Python `Gate`, a `plumbgate run` command wrapper, and a stdio MCP proxy. Plus a native desktop app for policies, approvals and the audit trail.
+
+## Install details
+
+The one-line installers put PlumbGate into a private virtualenv (`%LOCALAPPDATA%\PlumbGate` or `~/.local/share/plumbgate`), put `plumbgate` and `plumbgate-gui` on your PATH, and on Windows add a Start Menu shortcut. Read them first if you like: [install.ps1](https://github.com/plumbnote/plumbgate/blob/main/install.ps1), [install.sh](https://github.com/plumbnote/plumbgate/blob/main/install.sh).
+
+Without `PLUMBGATE_SOURCE` the installers install the latest published release, **v1.1.1** (set `PLUMBGATE_VERSION=<tag>` for another tag). v1.1.1 predates this README: it has no `demo`, `mcp-proxy`, `lint`, `audit verify`, `cancel`, parameter constraints or the fixes in the [CHANGELOG](https://github.com/plumbnote/plumbgate/blob/main/CHANGELOG.md), and its approval consumption is not atomic. To uninstall, delete the install folder (plus `~/.local/bin/plumbgate*` or the `%LOCALAPPDATA%\PlumbGate\bin` entry in your user PATH).
+
+Prefer pip? `pip install "plumbgate[gui] @ https://github.com/plumbnote/plumbgate/archive/refs/heads/main.zip"`. A standalone Windows `.exe` of the desktop app is attached to each [release](https://github.com/plumbnote/plumbgate/releases); it does not include the `plumbgate` CLI (`run`, `mcp-proxy`, `approvals`), which needs the Python install.
 
 ## Simulation vs enforcement
 
@@ -256,7 +276,7 @@ Why held has its own code: "denied" is final, while "held" asks the caller to wa
 
 `run` and `mcp-proxy` pass the wrapped program's own exit code through once it ran (a program killed by a signal gives 128+N). That code shares the channel with the gate's own codes: if the command itself exits 1, 2, 3 or 4, a script cannot tell that apart from "denied", "bad input", "runtime error" or "held" by the code alone. When it was the gate, the command did not run and stderr has a line starting `[ENFORCED]` or `error:`; the audit log has the decision too.
 
-Errors print one line on stderr, never a traceback. Pass `--debug` (before the subcommand: `plumbgate --debug run ...`) or set `PLUMB_DEBUG=1` to see the traceback.
+Errors print one line on stderr, never a traceback. Pass `--debug` (before the subcommand: `plumbgate --debug run ...`) or set `PLUMB_DEBUG=1` (any value except empty or `0`) to see the traceback.
 
 Simulation (nothing runs, nothing is queued or audited):
 
@@ -470,7 +490,13 @@ Contributions are welcome: see [CONTRIBUTING.md](https://github.com/plumbnote/pl
 
 ## More from Plumbnote
 
-- **[PlumbCheck](https://github.com/plumbnote/plumbcheck)**: unit tests for AI agent tool calls. PlumbGate enforces approvals at runtime; PlumbCheck proves in CI that the agent asks for them.
+- **[PlumbDoctor](https://github.com/plumbnote/plumbdoctor)**: finds the first broken handoff in a failed automation run and proves the fix.
+- **[PlumbScout](https://github.com/plumbnote/plumbscout)**: watches a supplier's price list and tells you what changed.
+- **[PlumbStudio](https://github.com/plumbnote/plumbstudio)**: turns one product brief into reviewed, scheduled marketing copy, kept on your machine.
+- **[PlumbCode](https://github.com/plumbnote/plumbcode)**: when one AI coding CLI hits its limit, hands the task to the next in the same working tree.
+- **[PlumbCenter](https://github.com/plumbnote/plumbcenter)**: one window and one CLI to install, run and update every Plumbnote app.
+- **[PlumbBridge](https://github.com/plumbnote/plumbbridge)**: turns an OpenAPI description into tools an AI agent can call, as a local MCP server.
+- **[PlumbCheck](https://github.com/plumbnote/plumbcheck)**: unit tests for what your AI agent *does*: tool calls, approvals and prompt injection, replayed from fixtures in CI.
 - All projects: [github.com/plumbnote](https://github.com/plumbnote) · [plumbnote.com](https://plumbnote.com)
 
 Licensed under the [MIT License](https://github.com/plumbnote/plumbgate/blob/main/LICENSE). Built by [Plumbnote](https://plumbnote.com).

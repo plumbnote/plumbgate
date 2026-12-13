@@ -168,3 +168,19 @@ def test_disabled_decision_buttons_look_disabled(ctx, qapp):
         assert enabled != disabled, mode
         page.close()
     qapp.setStyleSheet("")
+
+
+def test_review_saved_but_not_audited_shows_the_saved_status(ctx, qapp, monkeypatch):
+    class BrokenAudit:
+        def record(self, *args, **kwargs):
+            raise OSError("audit log is locked")
+
+    request = _submit(ctx, "read_order", {"order_id": "7"})
+    page = _page(ctx)
+    monkeypatch.setattr(ctx, "make_audit", lambda: BrokenAudit())
+    page.findChild(QLineEdit, "reviewerName").setText("ada")
+    page.findChild(QPushButton, "btnApprove").click()
+    qapp.processEvents()
+    assert ApprovalQueue(ctx.queue_path()).get(request.id).status == "approved"
+    assert page.findChild(QLabel, "detailStatus").text() == "approved"
+    assert "NOT written" in page.banner.text()

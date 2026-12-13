@@ -140,4 +140,9 @@ def _run(work: Path) -> int:
             print(f"  - {failure}")
         return 1
     print("Demo passed: 1 allowed, 1 approved and executed exactly once, 7 blocked.")
+    print()
+    print("Next: keep the demo files and try your own call against its policy:")
+    print("  plumbgate demo --dir demo-out")
+    print("  plumbgate check --policy demo-out/policies/support-desk-demo.json refund_order "
+          "--param order_id=A-1001 --param-json amount=40 --explain")
     return 0

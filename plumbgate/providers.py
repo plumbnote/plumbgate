@@ -2,26 +2,14 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 
-SECRET_KEY_MARKERS = (
-    "api_key",
-    "apikey",
-    "token",
-    "secret",
-    "password",
-    "passwd",
-    "pwd",
-    "key",
-    "credential",
-    "auth",
-    "bearer",
-    "private",
-)
+SECRET_KEY_MARKERS = ("api_key", "apikey", "token", "secret", "password", "passwd", "pwd", "key",
+                      "credential", "auth", "bearer", "private")
 
 
 @dataclass(frozen=True)
@@ -36,14 +24,7 @@ class ProviderInfo:
     base_url: str
 
     def to_dict(self) -> dict[str, Any]:
-        return {
-            "id": self.id,
-            "name": self.name,
-            "type": self.type,
-            "enabled": self.enabled,
-            "default_model": self.default_model,
-            "base_url": self.base_url,
-        }
+        return asdict(self)
 
 
 def _is_secret_key(key: str) -> bool:
@@ -52,11 +33,7 @@ def _is_secret_key(key: str) -> bool:
 
 
 def _sanitize_dict(raw: dict[str, Any]) -> dict[str, Any]:
-    return {
-        k: v
-        for k, v in raw.items()
-        if isinstance(k, str) and not _is_secret_key(k)
-    }
+    return {k: v for k, v in raw.items() if isinstance(k, str) and not _is_secret_key(k)}
 
 
 def _to_str(value: Any, default: str = "") -> str:
@@ -82,9 +59,10 @@ def _to_bool(value: Any, default: bool = True) -> bool:
 def _display_url(url: str) -> str:
     """Drop user:password@, query and fragment: they can carry credentials (PG-33)."""
     try:
-        parts = urlsplit(url)
+        # Without "//", "user:pw@host/v1" parses as scheme "user": parse it as a netloc instead.
+        parts = urlsplit(url if "//" in url else "//" + url)
         netloc = parts.netloc.rpartition("@")[2]
-        return urlunsplit((parts.scheme, netloc, parts.path, "", ""))
+        return urlunsplit((parts.scheme, netloc, parts.path, "", "")).removeprefix("//")
     except ValueError:
         return ""
 
@@ -138,32 +116,15 @@ def load_provider_metadata(path: str | Path | None = None) -> list[ProviderInfo]
     except (OSError, json.JSONDecodeError, UnicodeDecodeError):
         return []
 
-    raw_items: list[tuple[str, dict[str, Any]]] = []
-
+    # Accepted shapes: [entry, ...], {"providers": [...] or {id: entry}}, or {id: entry, ...}.
+    providers = data.get("providers") if isinstance(data, dict) else None
+    if isinstance(providers, (list, dict)):
+        data = providers
     if isinstance(data, list):
-        for idx, item in enumerate(data):
-            if isinstance(item, dict):
-                raw_items.append((f"provider-{idx}", item))
+        raw_items = [(f"provider-{idx}", item) for idx, item in enumerate(data)]
     elif isinstance(data, dict):
-        providers_field = data.get("providers")
-        if isinstance(providers_field, list):
-            for idx, item in enumerate(providers_field):
-                if isinstance(item, dict):
-                    raw_items.append((f"provider-{idx}", item))
-        elif isinstance(providers_field, dict):
-            for key, item in providers_field.items():
-                if isinstance(item, dict) and not _is_secret_key(str(key)):
-                    raw_items.append((str(key), item))
-        else:
-            for key, item in data.items():
-                if isinstance(item, dict) and not _is_secret_key(str(key)):
-                    raw_items.append((str(key), item))
+        raw_items = [(str(key), item) for key, item in data.items() if not _is_secret_key(str(key))]
     else:
         return []
-
-    results: list[ProviderInfo] = []
-    for fallback_id, raw in raw_items:
-        info = _parse_entry(raw, fallback_id=fallback_id)
-        if info is not None:
-            results.append(info)
-    return results
+    infos = (_parse_entry(raw, fallback_id=fid) for fid, raw in raw_items if isinstance(raw, dict))
+    return [info for info in infos if info is not None]

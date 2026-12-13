@@ -395,15 +395,25 @@ class ApprovalQueuePage(QWidget):
         if verb != "cancel" and not self._confirm_high(request, verb):
             return
         note = self.reviewer_note.toPlainText().strip() or None
+        warning = None
         try:
             queue = self.ctx.make_queue()
             audit = self.ctx.make_audit()
             updated = getattr(queue, verb)(request.id, reviewer, note, audit=audit)  # approve | reject | cancel
         except (ApprovalError, ValueError) as exc:
-            self.banner.show_warning(str(exc))
-            return
-        self.banner.show_info(f"{updated.status.capitalize()} by {updated.reviewer}.")
+            warning = str(exc)
+            try:  # a review whose audit entry failed is still saved: show what is on disk
+                updated = self.ctx.make_queue().get(request.id)
+            except Exception:
+                updated = None
+            if updated is None or updated.status == request.status:
+                self.banner.show_warning(warning)
+                return
         self.refresh(force=True)
+        if warning:
+            self.banner.show_warning(warning)
+        else:
+            self.banner.show_info(f"{updated.status.capitalize()} by {updated.reviewer}.")
         if not self._select_id(updated.id):
             # It left this filter's view: unhighlight the row refresh() picked, so the table does
             # not point at another request while the detail pane shows this one.

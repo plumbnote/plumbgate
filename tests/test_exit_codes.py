@@ -124,6 +124,13 @@ class ExitCodeTests(unittest.TestCase):
                 _, _, err = self.run_cmd("read_order", sys.executable, "-c", "pass")
             self.assertIn("Traceback", err)
 
+    def test_plumb_debug_is_on_for_any_value_but_empty_or_0(self):
+        with mock.patch.object(cli.Gate, "execute", side_effect=RuntimeError("boom")):
+            for value, shown in (("true", True), ("yes", True), ("0", False), ("", False)):
+                with self.subTest(value=value), mock.patch.dict(os.environ, {"PLUMB_DEBUG": value}):
+                    _, _, err = self.run_cmd("read_order", sys.executable, "-c", "pass")
+                    self.assertEqual("Traceback" in err, shown)
+
     # 130
     def test_ctrl_c_exits_130(self):
         with mock.patch.object(cli.Gate, "execute", side_effect=KeyboardInterrupt):

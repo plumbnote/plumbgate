@@ -13,6 +13,17 @@ Prepared on branch `improve/mvp-maturation`; not tagged or published.
 
 - Exit codes follow the suite table (README, "Exit codes"). **Denied is now `1` (was `4`) and held for approval is now `4` (was `3`).** Usage and input errors (bad flags, missing or invalid policy / test / queue file, unknown request id) exit `2`; runtime errors (busy or unwritable queue or audit log, a program that cannot be found or started, an internal error) exit `3` (some were `2`); Ctrl-C exits `130`. Errors are one line on stderr; `--debug` or `PLUMB_DEBUG=1` shows the traceback. `run` and `mcp-proxy` still pass the wrapped program's own code through.
 
+### Fixes from the simplicity review
+
+- A `wrap` / `guard` wrapper called with a positional argument raises `TypeError` again; it had been taken as the `approval_id` and the tool ran with its defaults. `approval_id=` is keyword-only. The private alias `Gate._execute` is gone; use `Gate.execute`.
+- `Gate(..., redact="name")` with a single string redacts that parameter (it was split into letters).
+- A tool stopped by Ctrl-C gets an `executed` audit entry with `outcome: interrupted`; before, its spent approval had no execution record.
+- `mcp-proxy` forwards a gated method's `params._meta` (such as `progressToken`) untouched and leaves it out of the policy check and the approval fingerprint, so an approved `resources/read` still matches when the client retries with a new token.
+- A provider `base_url` written without a scheme (`user:pw@host/v1`) no longer shows its credentials.
+- `plumbgate test` names the policy file, not the test file, when the policy is not valid JSON.
+- The Approval Queue shows the saved status when a review was saved but its audit entry could not be written.
+- `plumbgate demo` ends with the next two commands to try. The README opens with install (from `main`), first run and next steps.
+
 ### Strict review fixes (round 2)
 
 Breaking changes are marked **(breaking)**.

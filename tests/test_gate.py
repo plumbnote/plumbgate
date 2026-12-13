@@ -345,5 +345,26 @@ class TestGate(unittest.TestCase):
         self.assertEqual(got, {"amount": 10, "argv": ["pay", "10"]})
 
 
+    def test_wrapped_tool_refuses_positional_arguments(self):
+        # A positional value used to land in approval_id, and the tool ran with its defaults.
+        wrapped = self.gate.wrap(lambda **kw: kw, "read_order")
+        with self.assertRaises(TypeError):
+            wrapped("123")
+
+    def test_redact_given_as_a_string_redacts_that_parameter(self):
+        gate = Gate(self.policy, self.queue, self.audit, redact="order_id")
+        gate.wrap(lambda **kw: kw, "read_order")(order_id="secret-1", a="visible")
+        executed = [e for e in self.audit.query() if e["event"] == "executed"][-1]
+        self.assertEqual(executed["params"], {"order_id": "[redacted]", "a": "visible"})
+
+    def test_interrupted_tool_is_audited(self):
+        def tool_fn(**kwargs):
+            raise KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            self.gate.wrap(tool_fn, "read_order")(order_id="1")
+        executed = [e for e in self.audit.query() if e["event"] == "executed"]
+        self.assertEqual(executed[-1]["outcome"], "interrupted")
+
+
 if __name__ == "__main__":
     unittest.main()
