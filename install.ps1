@@ -2,12 +2,11 @@
 #   irm https://raw.githubusercontent.com/plumbnote/plumbgate/main/install.ps1 | iex
 # Installs into a private virtualenv, puts `plumbgate` and `plumbgate-gui` on your user PATH,
 # and adds a Start Menu shortcut for the desktop app.
-# Installs release v1.1.1 by default (the latest published release; it predates the 1.2.0 features
-# documented in README.md). Overrides: PLUMBGATE_VERSION (tag, default v1.1.1), PLUMBGATE_SOURCE (any pip source),
+# Installs release v1.2.0 by default. Overrides: PLUMBGATE_VERSION (tag, default v1.2.0), PLUMBGATE_SOURCE (any pip source),
 #            PLUMBGATE_INSTALL_DIR.
 $ErrorActionPreference = 'Stop'
 
-$Version = if ($env:PLUMBGATE_VERSION) { $env:PLUMBGATE_VERSION } else { 'v1.1.1' }
+$Version = if ($env:PLUMBGATE_VERSION) { $env:PLUMBGATE_VERSION } else { 'v1.2.0' }
 $Source = if ($env:PLUMBGATE_SOURCE) { $env:PLUMBGATE_SOURCE } else { "https://github.com/plumbnote/plumbgate/archive/refs/tags/$Version.zip" }
 $InstallDir = if ($env:PLUMBGATE_INSTALL_DIR) { $env:PLUMBGATE_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'PlumbGate' }
 $Venv = Join-Path $InstallDir 'venv'
@@ -20,10 +19,10 @@ $Py = $null
 foreach ($cand in @(@('py', '-3'), @('python'), @('python3'))) {
     if (-not (Get-Command $cand[0] -ErrorAction SilentlyContinue)) { continue }
     $exe = $cand[0]; $pre = @($cand | Select-Object -Skip 1)
-    & $exe @pre -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' 2>$null
+    & $exe @pre -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>$null
     if ($LASTEXITCODE -eq 0) { $Py = $cand; break }
 }
-if (-not $Py) { throw 'plumbgate: Python 3.9 or newer is required (https://www.python.org/downloads/)' }
+if (-not $Py) { throw 'plumbgate: Python 3.11 or newer is required (https://www.python.org/downloads/)' }
 $PyExe = $Py[0]; $PyPre = @($Py | Select-Object -Skip 1)
 
 Say "creating virtualenv in $Venv"

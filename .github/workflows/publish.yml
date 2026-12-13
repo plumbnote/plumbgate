@@ -7,9 +7,10 @@ name: Publish to PyPI
 # release) has succeeded for a v*.*.* tag, and runs the core tests and demo again on the
 # exact tagged commit before building. A tag whose tests fail is never published.
 #
-# One-time setup on pypi.org (founder-side, still pending): add a trusted publisher for owner
-# `plumbnote`, repository `plumbgate`, workflow `publish.yml`, environment `pypi`. Until then
-# the upload step fails; nothing else is affected.
+# One-time setup on pypi.org: add a (pending) trusted publisher for owner `plumbnote`, repository
+# `plumbgate`, workflow `publish.yml`, environment `pypi`. Not registered yet: PyPI allows at most
+# 3 pending publishers per account and that limit was reached; register it once a slot is free.
+# Until then the upload step fails; nothing else is affected.
 #
 # Actions are pinned to commit SHAs (the comment names the version); dependabot updates them.
 on:

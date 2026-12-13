@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, time, timedelta
+from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 
 from PySide6.QtCore import QDate, Qt, QTimer
@@ -50,7 +50,7 @@ _COLUMNS = (
     "reason",
 )
 _HEADERS = (
-    "Time (UTC)",
+    "Time",
     "Event",
     "Action",
     "Decision",
@@ -319,10 +319,13 @@ class AuditTrailPage(QWidget):
 
 
 def _short_ts(value: str) -> str:
+    """Show a UTC audit timestamp in local time, matching the local-day date filter."""
     text = (value or "").strip()
-    if len(text) >= 16 and text[10] == "T":
-        return text[:10] + " " + text[11:16]
-    return text
+    try:
+        ts = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return text
+    return (ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)).astimezone().strftime("%Y-%m-%d %H:%M")
 
 
 def _format_for(path: str, selected: str) -> str:

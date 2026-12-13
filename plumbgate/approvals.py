@@ -18,6 +18,7 @@ from ._lock import LockTimeout, file_lock
 
 DEFAULT_TTL_SECONDS = 3600.0  # a request (pending or approved) expires this long after it is submitted
 OPEN_STATUSES = ("pending", "approved")
+PRUNE_AFTER_DAYS = 90  # resolved requests older than this are dropped when the queue is opened
 
 
 class ApprovalError(Exception):
@@ -116,6 +117,32 @@ class ApprovalQueue:
         with self._lock():
             if not self.path.exists():
                 self._write({"requests": []})
+            else:
+                self._prune()
+
+    def _prune(self) -> None:
+        """Drop resolved requests older than PRUNE_AFTER_DAYS. Pending and approved requests,
+        malformed entries and corrupt files are never touched; a failed write is ignored."""
+        try:
+            data = self._read(strict=True)
+        except ApprovalError:
+            return
+        cutoff = datetime.now(timezone.utc) - timedelta(days=PRUNE_AFTER_DAYS)
+        keep = [r for r in data["requests"] if r["status"] in OPEN_STATUSES or self._resolved_at(r) > cutoff]
+        if len(keep) < len(data["requests"]):
+            try:
+                self._write({**data, "requests": keep})
+            except OSError:
+                pass
+
+    def _resolved_at(self, req: dict[str, Any]) -> datetime:
+        """When a request was consumed or reviewed; its expiry if neither (expired requests)."""
+        for key in ("consumed_at", "reviewed_at"):
+            try:
+                return _parse_iso(req[key])
+            except (KeyError, TypeError, ValueError, AttributeError):
+                continue
+        return self._expiry(req)
 
     @contextmanager
     def _lock(self) -> Iterator[None]:

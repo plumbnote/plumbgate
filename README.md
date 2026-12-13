@@ -2,7 +2,7 @@
 
 ![PlumbGate — Gate an agent's next action](https://raw.githubusercontent.com/plumbnote/plumbgate/main/assets/logo.png)
 
-[![CI](https://github.com/plumbnote/plumbgate/actions/workflows/ci.yml/badge.svg)](https://github.com/plumbnote/plumbgate/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/plumbnote/plumbgate?style=flat-square&color=76E2AD)](https://github.com/plumbnote/plumbgate/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-76E2AD?style=flat-square)](https://github.com/plumbnote/plumbgate/blob/main/LICENSE) ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-76E2AD?style=flat-square) ![Zero dependencies core](https://img.shields.io/badge/core-zero%20dependencies-76E2AD?style=flat-square)
+[![CI](https://github.com/plumbnote/plumbgate/actions/workflows/ci.yml/badge.svg)](https://github.com/plumbnote/plumbgate/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/plumbnote/plumbgate?style=flat-square&color=76E2AD)](https://github.com/plumbnote/plumbgate/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-76E2AD?style=flat-square)](https://github.com/plumbnote/plumbgate/blob/main/LICENSE) ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-76E2AD?style=flat-square) ![Zero dependencies core](https://img.shields.io/badge/core-zero%20dependencies-76E2AD?style=flat-square)
 
 PlumbGate decides, before an AI agent's tool call runs, whether it is allowed, denied or held for a human to approve that exact call, and keeps a tamper-evident log of every decision.
 
@@ -11,22 +11,22 @@ PlumbGate decides, before an AI agent's tool call runs, whether it is allowed, d
 Windows (PowerShell):
 
 ```powershell
-$env:PLUMBGATE_SOURCE='https://github.com/plumbnote/plumbgate/archive/refs/heads/main.zip'; irm https://raw.githubusercontent.com/plumbnote/plumbgate/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/plumbnote/plumbgate/main/install.ps1 | iex
 ```
 
 macOS / Linux:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/plumbnote/plumbgate/main/install.sh | PLUMBGATE_SOURCE=https://github.com/plumbnote/plumbgate/archive/refs/heads/main.zip sh
+curl -fsSL https://raw.githubusercontent.com/plumbnote/plumbgate/main/install.sh | sh
 ```
 
 Or with pipx:
 
 ```sh
-pipx install "plumbgate[gui] @ https://github.com/plumbnote/plumbgate/archive/refs/heads/main.zip"
+pipx install "plumbgate[gui] @ https://github.com/plumbnote/plumbgate/archive/refs/tags/v1.2.0.zip"
 ```
 
-All three need Python 3.9+ and install the current `main`, which this README documents. Details and other options: [Install details](#install-details).
+All three need Python 3.11+ and install the v1.2.0 release, which this README documents. Details and other options: [Install details](#install-details).
 
 ## First run
 
@@ -122,9 +122,9 @@ PlumbGate sits between an agent and its tools. Every call gets one of three deci
 
 The one-line installers put PlumbGate into a private virtualenv (`%LOCALAPPDATA%\PlumbGate` or `~/.local/share/plumbgate`), put `plumbgate` and `plumbgate-gui` on your PATH, and on Windows add a Start Menu shortcut. Read them first if you like: [install.ps1](https://github.com/plumbnote/plumbgate/blob/main/install.ps1), [install.sh](https://github.com/plumbnote/plumbgate/blob/main/install.sh).
 
-Without `PLUMBGATE_SOURCE` the installers install the latest published release, **v1.1.1** (set `PLUMBGATE_VERSION=<tag>` for another tag). v1.1.1 predates this README: it has no `demo`, `mcp-proxy`, `lint`, `audit verify`, `cancel`, parameter constraints or the fixes in the [CHANGELOG](https://github.com/plumbnote/plumbgate/blob/main/CHANGELOG.md), and its approval consumption is not atomic. To uninstall, delete the install folder (plus `~/.local/bin/plumbgate*` or the `%LOCALAPPDATA%\PlumbGate\bin` entry in your user PATH).
+Without `PLUMBGATE_SOURCE` the installers install release **v1.2.0** (set `PLUMBGATE_VERSION=<tag>` for another tag, or `PLUMBGATE_SOURCE=https://github.com/plumbnote/plumbgate/archive/refs/heads/main.zip` for the current `main`). To uninstall, delete the install folder (plus `~/.local/bin/plumbgate*` or the `%LOCALAPPDATA%\PlumbGate\bin` entry in your user PATH).
 
-Prefer pip? `pip install "plumbgate[gui] @ https://github.com/plumbnote/plumbgate/archive/refs/heads/main.zip"`. A standalone Windows `.exe` of the desktop app is attached to each [release](https://github.com/plumbnote/plumbgate/releases); it does not include the `plumbgate` CLI (`run`, `mcp-proxy`, `approvals`), which needs the Python install.
+Prefer pip? `pip install "plumbgate[gui] @ https://github.com/plumbnote/plumbgate/archive/refs/tags/v1.2.0.zip"`. A standalone Windows `.exe` of the desktop app is attached to each [release](https://github.com/plumbnote/plumbgate/releases); it does not include the `plumbgate` CLI (`run`, `mcp-proxy`, `approvals`), which needs the Python install.
 
 ## Simulation vs enforcement
 
@@ -145,7 +145,7 @@ PlumbGate ships a **native PySide6 desktop app** (Qt 6 — no web UI, no localho
 |--------|-------------|
 | **Policy Studio** | Open/create/save policy files; visual rule builder with permanent `default: deny` invariant row; live validation panel; two-way raw JSON editor; action simulator with risk badge; decision test runner (`*.tests.json` import/export). |
 | **Approval Queue** | Auto-refreshing inbox with status filter and sidebar pending-count badge; pretty-printed params, selectable request ID, heuristic risk badge + reasons; reviewer name + note; Approve / Reject / Cancel-revoke writing directly to the core queue and audit log (live enforcement). |
-| **Audit Trail** | Searchable, filterable event table (event, decision, date range); full JSON row detail pane; export filtered views to JSON, CSV, or JSONL; read-only provider info strip. |
+| **Audit Trail** | Searchable, filterable event table (event, decision, date range), times shown in your local time zone like the date filter; full JSON row detail pane; export filtered views to JSON, CSV, or JSONL; read-only provider info strip. |
 | **Settings / About** | Theme switcher (System / Dark / Light persisted in `settings.json`), default reviewer, data directory path, audit-log integrity check, version info, and read-only provider metadata list with Refresh. |
 
 ### Screenshots
@@ -172,7 +172,7 @@ PlumbGate ships a **native PySide6 desktop app** (Qt 6 — no web UI, no localho
 
 ### Install & launch the desktop app
 
-Requires Python 3.9+ for PySide6:
+Requires Python 3.11+:
 
 ```sh
 pip install ".[gui]"
@@ -216,14 +216,14 @@ PlumbGate needs no API keys or secrets. Everything is local files plus a few opt
 |---|---|---|
 | `PLUMBGATE_HOME` | `~/.plumbgate` | Data directory: policies, approval queue, audit log, settings |
 | `PLUMBNOTE_HOME` | `~/.plumbnote` | Read-only provider metadata and shared theme (see below) |
-| `PLUMBGATE_VERSION` | `v1.1.1` | Installers: release tag to install |
+| `PLUMBGATE_VERSION` | `v1.2.0` | Installers: release tag to install |
 | `PLUMBGATE_SOURCE` | the tag's GitHub zip | Installers: any pip source (path, URL) to install instead |
 | `PLUMBGATE_INSTALL_DIR` | `%LOCALAPPDATA%\PlumbGate` / `~/.local/share/plumbgate` | Installers: where the private virtualenv goes |
 | `PLUMBGATE_BIN_DIR` | `~/.local/bin` | `install.sh`: where the commands are linked |
 
 ## Architecture
 
-- **Core (`plumbgate/*.py`, CLI, `demo/`)** — **Python 3.9+ standard library only**, zero GUI imports. Provides policy loading/validation/evaluation, the enforcement gate, a locked file-backed approval queue, a hash-chained audit log with verify/query/export, the MCP stdio proxy, heuristic risk hints for reviewers (display only; they never affect a decision), paths, and read-only provider metadata.
+- **Core (`plumbgate/*.py`, CLI, `demo/`)** — **Python 3.11+ standard library only**, zero GUI imports. Provides policy loading/validation/evaluation, the enforcement gate, a locked file-backed approval queue, a hash-chained audit log with verify/query/export, the MCP stdio proxy, heuristic risk hints for reviewers (display only; they never affect a decision), paths, and read-only provider metadata.
 - **Desktop GUI (`plumbgate/gui/`)** — Optional `PySide6-Essentials` extra (`pip install ".[gui]"`). Calls the exact same core Python APIs directly in-process.
 
 ### Project structure
@@ -260,7 +260,7 @@ PlumbGate can display configured provider **names, types, default models, and en
 
 ## CLI usage
 
-Core works with **Python 3.9+ standard library only** (no `pip install` required from a source checkout; use `python -m plumbgate`).
+Core works with **Python 3.11+ standard library only** (no `pip install` required from a source checkout; use `python -m plumbgate`).
 
 Enforcement. `--queue` and `--audit` default to `queue.json` and `audit.jsonl` in the data directory (`~/.plumbgate` or `$PLUMBGATE_HOME`), the same files the desktop app shows, so held calls appear in its Approval Queue page:
 
@@ -327,7 +327,8 @@ Add `--explain` to `check` to see which rule decides and why each earlier rule f
   "name": "support-refunds",
   "default": "deny",
   "rules": [
-    {"action": "read_order", "decision": "allow"},
+    {"action": "read_order", "decision": "allow",
+     "params": {"order_id": {"type": "string", "pattern": "A-[0-9]{4}", "required": false}}},
     {"action": "refund_order", "decision": "request_approval", "reason": "refunds need review",
      "params": {
        "order_id": {"type": "string", "pattern": "A-[0-9]{4}"},
@@ -471,13 +472,13 @@ python -m venv .venv            # then activate it: .venv\Scripts\activate (Wind
 pip install -e ".[gui,dev]"     # core-only: pip install -e .
 ```
 
-Run core tests (Python 3.9+, stdlib only; includes the adversarial, race and MCP proxy suites):
+Run core tests (Python 3.11+, stdlib only; includes the adversarial, race and MCP proxy suites):
 
 ```sh
 python -m unittest discover -s tests -v
 ```
 
-Run offscreen GUI tests (Python 3.9+ with `.[gui,dev]`):
+Run offscreen GUI tests (Python 3.11+ with `.[gui,dev]`):
 
 ```sh
 QT_QPA_PLATFORM=offscreen python -m pytest tests_gui -q
@@ -494,16 +495,16 @@ Build the standalone Windows desktop bundle (`dist/PlumbGate/PlumbGate.exe`) fro
 ## Status & limitations
 
 - **Trust boundary**: PlumbGate protects against what an *agent* can do through its tool calls. It does not protect against someone with write access to the policy, queue or audit files, or an agent that can call tools without going through the gate. Keep those files out of the agent's reach.
-- **Reviewer identity** is a name typed by the reviewer; there is no authentication or role model. Anyone who can run `plumbgate approvals approve` against the queue file, or edit it, can approve. That includes an agent with a shell running as the same OS user, which could then approve its own held call.
+- **Reviewer identity** is a name typed by the reviewer; there is no authentication or role model. Anyone who can run `plumbgate approvals approve` against the queue file, or edit it, can approve. That includes an agent with a shell running as the same OS user, which could then approve its own held call. There is no approver PIN or password: approving trusts the local user account, so whoever is logged in as that user can approve.
 - **Separating the agent from the approver** is therefore your deployment's job. A recipe that works with what PlumbGate has today: run the gate (the `mcp-proxy`, or the process that calls `Gate.execute`) and the reviewers' tools as a dedicated OS user (for example `plumbgate`), keep `$PLUMBGATE_HOME` (policy, `queue.json`, `audit.jsonl`) owned by that user and not writable by the agent's user, and give the agent only the proxy's stdio, not a shell as that user. Approvals signed with a reviewer key that the agent cannot read are not implemented.
 - **Policy reload**: `mcp-proxy` and `run` read the policy once when they start. After editing a policy (including in Policy Studio), restart the proxy; until then it enforces the old rules.
-- **Storage model**: `queue.json` and `audit.jsonl` are local files guarded by OS file locks (`msvcrt` / `flock`) with atomic replace. Safe for many threads and processes on one machine; not designed for network filesystems or multi-machine deployments.
+- **Storage model**: `queue.json` and `audit.jsonl` are local files guarded by OS file locks (`msvcrt` / `flock`) with atomic replace. Safe for many threads and processes on one machine; not designed for network filesystems or multi-machine deployments. When the queue is opened, resolved requests (approved-and-used, rejected, cancelled, expired) older than 90 days are removed from `queue.json`; pending requests are never removed. The audit log keeps every event.
 - **Crash semantics**: an approval is consumed before the tool runs, so a crash mid-call spends the approval (at most once). The audit log then shows `approval_consumed` with no `executed`.
 - **Audit integrity** is tamper-*evident*, not tamper-proof; see [Audit log](#audit-log).
 - **MCP proxy**: stdio only, not yet verified against third-party clients; see [Agent integration](#agent-integration).
 - **Regex `pattern` constraints** run with Python's `re`; write policies you trust, a pathological pattern can be slow.
-- **Windows executable signing**: `dist/PlumbGate/PlumbGate.exe` is unsigned, so SmartScreen may warn on first run.
-- **Python versions**: core, CLI, demo and desktop GUI need **Python 3.9+** (CI: core on 3.9 to 3.12 on Ubuntu, plus 3.12 on Windows and macOS).
+- **Windows executable signing**: `dist/PlumbGate/PlumbGate.exe` is unsigned, so SmartScreen may warn on first run. Each release also builds an MSIX for the Microsoft Store, which signs it ([docs/MICROSOFT_STORE.md](https://github.com/plumbnote/plumbgate/blob/main/docs/MICROSOFT_STORE.md)).
+- **Python versions**: core, CLI, demo and desktop GUI need **Python 3.11+** (CI: core on 3.11 to 3.13 on Ubuntu, plus 3.12 on Windows and macOS).
 - **PyPI**: not published yet (the publish workflow waits for a trusted-publisher registration); install from GitHub as shown above.
 
 ## Roadmap
@@ -512,7 +513,7 @@ Build the standalone Windows desktop bundle (`dist/PlumbGate/PlumbGate.exe`) fro
 - [x] **1.0.0**: native desktop app, Windows PyInstaller build, read-only provider sync
 - [x] **1.1.x**: one-line installers, `simulate` and `diff`, batch simulator, templates, undo/redo, command palette
 - [ ] **1.2.0 (prepared, unreleased)**: parameter constraints, atomic single-use approvals with expiry and cancel, hash-chained audit log, real end-to-end demo, MCP stdio proxy, adversarial test suite
-- [ ] Signed Windows executable; PyPI release; MCP proxy verified against common clients
+- [ ] Microsoft Store (MSIX) package; PyPI release; MCP proxy verified against common clients
 
 ## Contributing
 

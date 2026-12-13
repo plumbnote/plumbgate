@@ -2,12 +2,11 @@
 # PlumbGate installer for Linux and macOS.
 #   curl -fsSL https://raw.githubusercontent.com/plumbnote/plumbgate/main/install.sh | sh
 # Installs into a private virtualenv and links `plumbgate` and `plumbgate-gui` into ~/.local/bin.
-# Installs release v1.1.1 by default (the latest published release; it predates the 1.2.0 features
-# documented in README.md). Overrides: PLUMBGATE_VERSION (tag, default v1.1.1), PLUMBGATE_SOURCE (any pip source),
+# Installs release v1.2.0 by default. Overrides: PLUMBGATE_VERSION (tag, default v1.2.0), PLUMBGATE_SOURCE (any pip source),
 #            PLUMBGATE_INSTALL_DIR, PLUMBGATE_BIN_DIR.
 set -eu
 
-VERSION="${PLUMBGATE_VERSION:-v1.1.1}"
+VERSION="${PLUMBGATE_VERSION:-v1.2.0}"
 SOURCE="${PLUMBGATE_SOURCE:-https://github.com/plumbnote/plumbgate/archive/refs/tags/${VERSION}.zip}"
 INSTALL_DIR="${PLUMBGATE_INSTALL_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/plumbgate}"
 BIN_DIR="${PLUMBGATE_BIN_DIR:-$HOME/.local/bin}"
@@ -18,12 +17,12 @@ die() { printf 'plumbgate: error: %s\n' "$*" >&2; exit 1; }
 PY=""
 for cand in python3 python; do
     if command -v "$cand" >/dev/null 2>&1 &&
-        "$cand" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' 2>/dev/null; then
+        "$cand" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
         PY="$cand"
         break
     fi
 done
-[ -n "$PY" ] || die "Python 3.9 or newer is required (https://www.python.org/downloads/)"
+[ -n "$PY" ] || die "Python 3.11 or newer is required (https://www.python.org/downloads/)"
 
 say "creating virtualenv in $INSTALL_DIR/venv"
 mkdir -p "$INSTALL_DIR"

@@ -463,8 +463,14 @@ class Policy:
         return decision, trace, warnings
 
     def lint(self) -> list[str]:
-        """Warn about rules that can never fire because an earlier rule always wins."""
+        """Warn about unconstrained allow rules and rules that never fire because an earlier rule always wins."""
         warnings: list[str] = []
+        for idx, rule in enumerate(self.rules):
+            if rule["decision"] == ALLOW and rule.get("params") is None:
+                warnings.append(
+                    f"rule {idx} ({rule['action']} -> allow) has no 'params' schema: "
+                    "it allows any parameters and values [unconstrained]"
+                )
         for later_idx, later in enumerate(self.rules):
             later_match = later.get("match") or {}
             for earlier_idx in range(later_idx):

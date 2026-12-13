@@ -5,9 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.2.0] - unreleased
+## [1.2.0] - Unreleased
 
-Prepared on branch `improve/mvp-maturation`; not tagged or published.
+In short: parameter constraints in policies, atomic single-use approvals that expire and can be revoked, a hash-chained audit log, `plumbgate run` bound to the exact command line, a default-deny MCP proxy, an MCP server and Claude skill, and suite-wide exit codes (held is `4`, denied `1`). Read "Upgrade notes" and the **(breaking)** items before upgrading.
+
+### Release prep
+
+- **Python 3.11 or newer** (3.9 and 3.10 are end-of-life). CI tests 3.11 to 3.13.
+- `lint` also warns about an `allow` rule without a `params` schema (it allows any parameters) and exits `1`. The example policy constrains `read_order` and passes lint.
+- Opening the approval queue removes resolved requests (used, rejected, cancelled, expired) older than 90 days from `queue.json`. Pending requests are never removed; the audit log keeps every event.
+- The Audit Trail shows times in your local time zone, like its date filter.
+- Documented: there is no approver PIN; approving trusts the local user account.
+- The one-line installers and the pipx line install the `v1.2.0` release.
+- Each release builds an unsigned MSIX for Microsoft Store submission (workflow artifact `plumbgate-msix`); see `docs/MICROSOFT_STORE.md`.
+- Licence holder: Nikolas Stepan / Plumbnote. SECURITY.md: report through GitHub private vulnerability reporting; first reply within 7 days.
 
 ### Added: use it from Claude, Cursor, VS Code and terminal agents
 
@@ -87,7 +98,7 @@ Breaking changes are marked **(breaking)**.
 - `plumbgate diff` reports changed parameter constraints.
 - `approvals approve|reject --audit` now records the action and params of the request, like the desktop app.
 - Policy Studio keeps a rule's `params` when the rule is edited in the table (constraints themselves are edited in the JSON tab).
-- Repository links moved from `stepan4002` to the `plumbnote` organisation.
+- Repository links moved to the `plumbnote` organisation.
 - `demo/run.py` no longer prints the old three-line preview and `demo/fixture.json` is gone: that script looked decisions up in a dictionary and never used the engine.
 - PyPI classifier lowered to `4 - Beta`.
 

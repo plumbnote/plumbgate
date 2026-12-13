@@ -115,8 +115,14 @@ class TestCliAdditions(unittest.TestCase):
         self.assertIn("PROBLEM  line 1: entry was modified", out)
 
     def test_lint_exit_codes(self):
+        code, out, _ = run_cli(["lint", self.policy])  # read_order is allowed with no params schema
+        self.assertEqual(code, 1)
+        self.assertIn("rule 1 (read_order -> allow) has no 'params' schema", out)
+        constrained = policy()
+        constrained["rules"][1]["params"] = {"order_id": {"type": "string"}}
+        Path(self.policy).write_text(json.dumps(constrained), encoding="utf-8")
         self.assertEqual(run_cli(["lint", self.policy])[0], 0)
-        shadowed = policy()
+        shadowed = constrained
         shadowed["rules"].append({"action": "read_order", "decision": "deny", "match": {"order_id": "A-1"}})
         Path(self.policy).write_text(json.dumps(shadowed), encoding="utf-8")
         code, out, _ = run_cli(["lint", self.policy])
