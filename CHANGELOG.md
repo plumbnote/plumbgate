@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## 1.3.0 - 2026-12-13
+
+In short: policy test reports and a GitHub Action, MCP resources and prompts, a Claude Code plugin and MCP Registry entry, guided tours, an opt-out update check, a docs site, and the desktop app on the shared Plumbnote design system (amber accent, empty states such as "Nothing waiting for review" in the Approval Queue, quicker start-up).
+
 ### Added
 
 - **Reports:** `plumbgate test` takes several test files and writes `--format text|json|junit|md|html` (repeatable) to stdout or `--out FILE|DIR`. JUnit has one `<testcase>` per policy test. See `docs/REPORTS.md`.
@@ -211,8 +215,9 @@ Breaking changes are marked **(breaking)**.
 - The Windows executable is unsigned.
 - Provider data from `~/.plumbnote/providers.json` is display-only; PlumbGate does not call any provider.
 
-[Unreleased]: https://github.com/plumbnote/plumbgate/compare/v1.1.1...HEAD
-[1.2.0]: https://github.com/plumbnote/plumbgate/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/plumbnote/plumbgate/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/plumbnote/plumbgate/compare/v1.2.0...v1.3.0
+[1.2.0]: https://github.com/plumbnote/plumbgate/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/plumbnote/plumbgate/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/plumbnote/plumbgate/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/plumbnote/plumbgate/releases/tag/v1.0.0

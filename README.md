@@ -2,13 +2,15 @@
 
 ![PlumbGate — Gate an agent's next action](https://raw.githubusercontent.com/plumbnote/plumbgate/main/assets/logo.png)
 
-[![CI](https://github.com/plumbnote/plumbgate/actions/workflows/ci.yml/badge.svg)](https://github.com/plumbnote/plumbgate/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/plumbnote/plumbgate?style=flat-square&color=76E2AD)](https://github.com/plumbnote/plumbgate/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-76E2AD?style=flat-square)](https://github.com/plumbnote/plumbgate/blob/main/LICENSE) ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-76E2AD?style=flat-square) ![Zero dependencies core](https://img.shields.io/badge/core-zero%20dependencies-76E2AD?style=flat-square)
+![PlumbGate demo: python demo/run.py](https://raw.githubusercontent.com/plumbnote/plumbgate/main/assets/preview.gif)
 
-<!-- mcp-name: io.github.plumbnote/plumbgate -->
+PlumbGate decides, before an AI agent's tool call runs, whether it is allowed, denied or held for a human to approve that exact call, and keeps a tamper-evident log of every decision.
 
 **[Docs website](https://plumbnote.github.io/plumbgate/)** · [Quickstart](https://github.com/plumbnote/plumbgate/blob/main/docs/QUICKSTART.md) · [Connect your agent](https://github.com/plumbnote/plumbgate/blob/main/docs/CONNECT_YOUR_AGENT.md) · [Claude Code plugin](https://github.com/plumbnote/plumbgate/tree/main/plugins/plumbgate/) · [GitHub Action](https://github.com/plumbnote/plumbgate/blob/main/docs/GITHUB_ACTION.md) · [Examples](https://github.com/plumbnote/plumbgate/tree/main/examples/) · [Troubleshooting](https://github.com/plumbnote/plumbgate/blob/main/docs/TROUBLESHOOTING.md) · [Blog](https://plumbnote.github.io/plumbgate/blog/)
 
-PlumbGate decides, before an AI agent's tool call runs, whether it is allowed, denied or held for a human to approve that exact call, and keeps a tamper-evident log of every decision.
+[![CI](https://github.com/plumbnote/plumbgate/actions/workflows/ci.yml/badge.svg)](https://github.com/plumbnote/plumbgate/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/plumbnote/plumbgate?style=flat-square&color=76E2AD)](https://github.com/plumbnote/plumbgate/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-76E2AD?style=flat-square)](https://github.com/plumbnote/plumbgate/blob/main/LICENSE) ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-76E2AD?style=flat-square) ![Zero dependencies core](https://img.shields.io/badge/core-zero%20dependencies-76E2AD?style=flat-square)
+
+<!-- mcp-name: io.github.plumbnote/plumbgate -->
 
 ## Install
 
@@ -30,7 +32,7 @@ Or from PyPI:
 pip install "plumbgate[gui]"
 ```
 
-All of them need Python 3.11+ and install the v1.2.0 release, which this README documents. Details and other options: [Install details](#install-details).
+All of them need Python 3.11+ and install the v1.3.0 release, which this README documents. Details and other options: [Install details](#install-details).
 
 ## First run
 
@@ -114,7 +116,8 @@ ChatGPT and Grok only connect to MCP servers on the internet, which PlumbGate do
 
 - Keep the demo's files (`plumbgate demo --dir demo-out`) and open them in the desktop app: `PLUMBGATE_HOME=demo-out plumbgate-gui` (PowerShell: `$env:PLUMBGATE_HOME='demo-out'; plumbgate-gui`).
 - Write a policy for your own tools: [Writing policies](https://github.com/plumbnote/plumbgate/blob/main/docs/WRITING_POLICIES.md), then `plumbgate check --policy <file> <action> --explain` and `plumbgate test`.
-- Lost? `plumbgate guide` prints step-by-step tours of each screen; in the desktop app press **?**.
+- Lost? `plumbgate guide` lists the step-by-step tours (`policy`, `queue`, `audit`, `settings`) and `plumbgate guide queue` prints one; in the desktop app press **?** or F1.
+- Is there a newer release? `plumbgate update-check` asks GitHub once and prints the answer.
 - In CI: the [GitHub Action](https://github.com/plumbnote/plumbgate/blob/main/docs/GITHUB_ACTION.md), or `plumbgate test ... --format junit --out junit.xml` ([Reports](https://github.com/plumbnote/plumbgate/blob/main/docs/REPORTS.md)).
 - Put it in front of a real agent: the Python `Gate`, `plumbgate run`, or `plumbgate mcp-proxy` ([Agent integration](#agent-integration)).
 
@@ -133,9 +136,9 @@ PlumbGate sits between an agent and its tools. Every call gets one of three deci
 
 The one-line installers put PlumbGate into a private virtualenv (`%LOCALAPPDATA%\PlumbGate` or `~/.local/share/plumbgate`), put `plumbgate` and `plumbgate-gui` on your PATH, and on Windows add a Start Menu shortcut. Read them first if you like: [install.ps1](https://github.com/plumbnote/plumbgate/blob/main/install.ps1), [install.sh](https://github.com/plumbnote/plumbgate/blob/main/install.sh).
 
-Without `PLUMBGATE_SOURCE` the installers install release **v1.2.0** (set `PLUMBGATE_VERSION=<tag>` for another tag, or `PLUMBGATE_SOURCE=https://github.com/plumbnote/plumbgate/archive/refs/heads/main.zip` for the current `main`). To uninstall, delete the install folder (plus `~/.local/bin/plumbgate*` or the `%LOCALAPPDATA%\PlumbGate\bin` entry in your user PATH).
+Without `PLUMBGATE_SOURCE` the installers install release **v1.3.0** (set `PLUMBGATE_VERSION=<tag>` for another tag, or `PLUMBGATE_SOURCE=https://github.com/plumbnote/plumbgate/archive/refs/heads/main.zip` for the current `main`). To uninstall, delete the install folder (plus `~/.local/bin/plumbgate*` or the `%LOCALAPPDATA%\PlumbGate\bin` entry in your user PATH).
 
-Prefer pip? `pip install "plumbgate[gui]"` (PyPI) or `pip install "plumbgate[gui] @ https://github.com/plumbnote/plumbgate/archive/refs/tags/v1.2.0.zip"` (GitHub). A standalone Windows `.exe` of the desktop app is attached to each [release](https://github.com/plumbnote/plumbgate/releases); it does not include the `plumbgate` CLI (`run`, `mcp-proxy`, `approvals`), which needs the Python install.
+Prefer pip? `pip install "plumbgate[gui]"` (PyPI) or `pip install "plumbgate[gui] @ https://github.com/plumbnote/plumbgate/archive/refs/tags/v1.3.0.zip"` (GitHub). A standalone Windows `.exe` of the desktop app is attached to each [release](https://github.com/plumbnote/plumbgate/releases); it does not include the `plumbgate` CLI (`run`, `mcp-proxy`, `approvals`), which needs the Python install.
 
 ## Simulation vs enforcement
 
@@ -150,36 +153,46 @@ Simulation commands print `[SIMULATION] policy evaluated only: no tool was run, 
 
 ## Desktop app
 
-PlumbGate ships a **native PySide6 desktop app** (Qt 6 — no web UI, no localhost server, no QtWebEngine) with System, dark and light themes. It uses the shared Plumbnote design system ([`plumbnote-common`](https://github.com/plumbnote/plumbnote-common): bundled Inter and JetBrains Mono, Lucide icons, PlumbGate's amber accent); see the [UI audit](https://github.com/plumbnote/plumbgate/blob/main/docs/UI_AUDIT.md). Press **?** on any screen for a guided tour.
+PlumbGate ships a **native PySide6 desktop app** (Qt 6 — no web UI, no localhost server, no QtWebEngine) with System, dark and light themes. It uses the shared Plumbnote design system ([`plumbnote-common`](https://github.com/plumbnote/plumbnote-common): bundled Inter and JetBrains Mono, Lucide icons, PlumbGate's amber accent); see the [UI audit](https://github.com/plumbnote/plumbgate/blob/main/docs/UI_AUDIT.md). Press **?** or F1 on any screen for a guided tour. Moving to the design system did not slow start-up, and the update check no longer loads its network code at start-up ([performance audit](https://github.com/plumbnote/plumbgate/blob/main/docs/PERFORMANCE_AUDIT.md)).
 
 | Screen | What you do |
 |--------|-------------|
 | **Policy Studio** | Open/create/save policy files; visual rule builder with permanent `default: deny` invariant row; live validation panel; two-way raw JSON editor; action simulator with risk badge; decision test runner (`*.tests.json` import/export). |
-| **Approval Queue** | Auto-refreshing inbox with status filter and sidebar pending-count badge; pretty-printed params, selectable request ID, heuristic risk badge + reasons; reviewer name + note; Approve / Reject / Cancel-revoke writing directly to the core queue and audit log (live enforcement). |
+| **Approval Queue** | Shows "Nothing waiting for review" when no call is held; otherwise an auto-refreshing inbox with status filter and sidebar pending-count badge; pretty-printed params, selectable request ID, heuristic risk badge + reasons; reviewer name + note; Approve / Reject / Cancel-revoke writing directly to the core queue and audit log (live enforcement). |
 | **Audit Trail** | Searchable, filterable event table (event, decision, date range), times shown in your local time zone like the date filter; full JSON row detail pane; export filtered views to JSON, CSV, or JSONL; read-only provider info strip. |
-| **Settings / About** | Theme switcher (System / Dark / Light persisted in `settings.json`), default reviewer, data directory path, audit-log integrity check, version info, and read-only provider metadata list with Refresh. |
+| **Settings / About** | Theme switcher (System / Dark / Light persisted in `settings.json`; System follows the OS live), default reviewer, the start-up update check on/off, data directory path, audit-log integrity check, version info, and read-only provider metadata list with Refresh. |
 
 ### Screenshots
 
 #### Policy Studio
 | Dark | Light |
 |------|-------|
-| ![Policy Studio — Dark](https://raw.githubusercontent.com/plumbnote/plumbgate/main/assets/screenshots/policy_studio_dark.png) | ![Policy Studio — Light](https://raw.githubusercontent.com/plumbnote/plumbgate/main/assets/screenshots/policy_studio_light.png) |
+| ![Policy Studio — Dark](https://raw.githubusercontent.com/plumbnote/plumbgate/main/docs/design/after/policy-dark-1280x800.png) | ![Policy Studio — Light](https://raw.githubusercontent.com/plumbnote/plumbgate/main/docs/design/after/policy-light-1280x800.png) |
 
 #### Approval Queue
 | Dark | Light |
 |------|-------|
-| ![Approval Queue — Dark](https://raw.githubusercontent.com/plumbnote/plumbgate/main/assets/screenshots/approval_queue_dark.png) | ![Approval Queue — Light](https://raw.githubusercontent.com/plumbnote/plumbgate/main/assets/screenshots/approval_queue_light.png) |
+| ![Approval Queue — Dark](https://raw.githubusercontent.com/plumbnote/plumbgate/main/docs/design/after/queue-dark-1280x800.png) | ![Approval Queue — Light](https://raw.githubusercontent.com/plumbnote/plumbgate/main/docs/design/after/queue-light-1280x800.png) |
+
+#### Approval Queue, nothing waiting
+| Dark | Light |
+|------|-------|
+| ![Approval Queue, nothing waiting — Dark](https://raw.githubusercontent.com/plumbnote/plumbgate/main/docs/design/after/empty-queue-dark.png) | ![Approval Queue, nothing waiting — Light](https://raw.githubusercontent.com/plumbnote/plumbgate/main/docs/design/after/empty-queue-light.png) |
 
 #### Audit Trail
 | Dark | Light |
 |------|-------|
-| ![Audit Trail — Dark](https://raw.githubusercontent.com/plumbnote/plumbgate/main/assets/screenshots/audit_trail_dark.png) | ![Audit Trail — Light](https://raw.githubusercontent.com/plumbnote/plumbgate/main/assets/screenshots/audit_trail_light.png) |
+| ![Audit Trail — Dark](https://raw.githubusercontent.com/plumbnote/plumbgate/main/docs/design/after/audit-dark-1280x800.png) | ![Audit Trail — Light](https://raw.githubusercontent.com/plumbnote/plumbgate/main/docs/design/after/audit-light-1280x800.png) |
 
 #### Settings & About
 | Dark | Light |
 |------|-------|
-| ![Settings — Dark](https://raw.githubusercontent.com/plumbnote/plumbgate/main/assets/screenshots/settings_dark.png) | ![Settings — Light](https://raw.githubusercontent.com/plumbnote/plumbgate/main/assets/screenshots/settings_light.png) |
+| ![Settings & About — Dark](https://raw.githubusercontent.com/plumbnote/plumbgate/main/docs/design/after/settings-dark-1280x800.png) | ![Settings & About — Light](https://raw.githubusercontent.com/plumbnote/plumbgate/main/docs/design/after/settings-light-1280x800.png) |
+
+#### Guided tour (? or F1)
+| Dark | Light |
+|------|-------|
+| ![Guided tour — Dark](https://raw.githubusercontent.com/plumbnote/plumbgate/main/docs/design/after/guide-dialog-dark.png) | ![Guided tour — Light](https://raw.githubusercontent.com/plumbnote/plumbgate/main/docs/design/after/guide-dialog-light.png) |
 
 ### Install & launch the desktop app
 
@@ -227,7 +240,8 @@ PlumbGate needs no API keys or secrets. Everything is local files plus a few opt
 |---|---|---|
 | `PLUMBGATE_HOME` | `~/.plumbgate` | Data directory: policies, approval queue, audit log, settings |
 | `PLUMBNOTE_HOME` | `~/.plumbnote` | Read-only provider metadata and shared theme (see below) |
-| `PLUMBGATE_VERSION` | `v1.2.0` | Installers: release tag to install |
+| `PLUMBGATE_NO_UPDATE_CHECK` | unset | Set to `1` to turn off the update check (app start-up and `plumbgate update-check`) |
+| `PLUMBGATE_VERSION` | `v1.3.0` | Installers: release tag to install |
 | `PLUMBGATE_SOURCE` | the tag's GitHub zip | Installers: any pip source (path, URL) to install instead |
 | `PLUMBGATE_INSTALL_DIR` | `%LOCALAPPDATA%\PlumbGate` / `~/.local/share/plumbgate` | Installers: where the private virtualenv goes |
 | `PLUMBGATE_BIN_DIR` | `~/.local/bin` | `install.sh`: where the commands are linked |
@@ -332,7 +346,8 @@ Simulation (nothing runs, nothing is queued or audited):
 ```sh
 plumbgate check --policy examples/support-refunds/support-refunds.json refund_order --param order_id=A-1001 --param-json amount=40   # exit 0=allow, 4=request_approval, 1=deny
 plumbgate test examples/support-refunds/support-refunds.tests.json                   # policy regression tests, exit 1 on any failure, 2 if the test file is bad
-plumbgate test examples/support-refunds/support-refunds.tests.json --format junit --out junit.xml   # reports: json, junit, md, html
+plumbgate test examples/support-refunds/support-refunds.tests.json --format junit --out junit.xml   # reports: text, json, junit, md, html
+plumbgate test a.tests.json b.tests.json --format junit --format html --out reports/   # several files and formats; --format repeats, --out is a directory
 plumbgate simulate --policy examples/support-refunds/support-refunds.json demo/calls.jsonl --fail-on deny   # replay a tool-call log
 plumbgate diff old-policy.json new-policy.json --calls demo/calls.jsonl   # rule changes + calls whose decision changes
 plumbgate lint examples/support-refunds/support-refunds.json                          # rules that can never fire (conflicts)
@@ -534,7 +549,7 @@ Build the standalone Windows desktop bundle (`dist/PlumbGate/PlumbGate.exe`) fro
 - [x] **1.0.0**: native desktop app, Windows PyInstaller build, read-only provider sync
 - [x] **1.1.x**: one-line installers, `simulate` and `diff`, batch simulator, templates, undo/redo, command palette
 - [x] **1.2.0**: parameter constraints, atomic single-use approvals with expiry and cancel, hash-chained audit log, real end-to-end demo, MCP stdio proxy, adversarial test suite, PyPI release
-- [ ] Next: policy test reports, GitHub Action, MCP resources and prompts, Claude Code plugin, docs website, guided tours, update check
+- [x] **1.3.0**: policy test reports, GitHub Action, MCP resources and prompts, Claude Code plugin, docs website, guided tours, update check, desktop app on the shared Plumbnote design system
 - [ ] Microsoft Store (MSIX) package; MCP proxy verified against common clients
 
 Full roadmap: [ROADMAP.md](https://github.com/plumbnote/plumbgate/blob/main/ROADMAP.md).
