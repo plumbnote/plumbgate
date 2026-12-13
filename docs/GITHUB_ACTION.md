@@ -28,9 +28,8 @@ jobs:
             read_order --param order_id=A-1001
 ```
 
-> The reports need a PlumbGate release newer than 1.2.0 on PyPI (1.2.0 has no `test --format`). Until
-> that release, use `package: .` in a checkout of this repository, or pin the action to a release tag
-> once one exists. The action stops with a clear error when the installed version cannot write reports.
+> The reports need PlumbGate 1.3.0 or newer (1.2.0 has no `test --format`). The action stops with a
+> clear error when the installed version cannot write reports.
 
 ## Inputs
 

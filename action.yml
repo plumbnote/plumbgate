@@ -95,7 +95,7 @@ runs:
         codes=()
         fail_setup() { echo "::error title=PlumbGate::$1"; echo "exit-code=2" >> "$GITHUB_OUTPUT"; echo "passed=false" >> "$GITHUB_OUTPUT"; exit 0; }
         plumbgate --version || fail_setup "plumbgate did not install"
-        plumbgate test --help | grep -q -- '--format' || fail_setup "this PlumbGate version cannot write reports (plumbgate test --format); use a release newer than 1.2.0"
+        plumbgate test --help | grep -q -- '--format' || fail_setup "this PlumbGate version cannot write reports (plumbgate test --format); use PlumbGate 1.3.0 or newer"
         echo "## PlumbGate" > "$summary"
         echo >> "$summary"
         policies=($PG_POLICIES)
