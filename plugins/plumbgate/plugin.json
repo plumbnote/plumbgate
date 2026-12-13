@@ -1,0 +1,24 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "plumbgate",
+  "version": "1.2.0",
+  "description": "Check what a PlumbGate policy decides for an agent's tool call, list calls held for human approval, verify the audit log, and write policies with the PlumbGate skill.",
+  "author": {
+    "name": "Plumbnote"
+  },
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "PlumbGate",
+        "shortDescription": "Policy and approval for agent tool calls",
+        "longDescription": "Read-only: ask what a default-deny policy decides for a call (allow, deny or held for a human), list pending approvals, verify the hash-chained audit log, and read the policy schema, guides and examples. No tool approves, runs or changes anything.",
+        "developerName": "Plumbnote",
+        "category": "Developer Tools",
+        "brandColor": "#76E2AD",
+        "defaultPrompt": "Write a PlumbGate policy for my agent's tools and check the risky calls.",
+        "logo": "assets/icon.png",
+        "composerIcon": "assets/icon.png"
+      }
+    }
+  }
+}

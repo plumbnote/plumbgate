@@ -17,7 +17,7 @@ from plumbgate.cli import main
 from plumbgate.mcp_server import TOOLS
 
 REPO = Path(__file__).resolve().parent.parent
-POLICY = REPO / "policies" / "support-refunds.json"
+POLICY = REPO / "examples" / "support-refunds" / "support-refunds.json"
 
 
 def call(id_, name, arguments):
@@ -52,7 +52,7 @@ class TestMcpServer(unittest.TestCase):
                                    "params": {"order_id": "A-1001", "amount": 40}}),
             call(4, "check_call", {"policy": str(POLICY / "missing.json"), "action": "x"}),
             "{not json",
-            {"jsonrpc": "2.0", "id": 5, "method": "resources/list"},
+            {"jsonrpc": "2.0", "id": 5, "method": "completion/complete"},
             call(6, "list_pending_approvals", {}),
             call(7, "verify_audit", {}),
             call(8, "check_call", {"policy": str(POLICY), "action": "x", "extra": 1}),
@@ -60,10 +60,10 @@ class TestMcpServer(unittest.TestCase):
             {"jsonrpc": "2.0", "id": 10, "method": "initialize", "params": {"protocolVersion": "1999-01-01"}},
         ])
         self.assertEqual(replies[1]["result"]["protocolVersion"], "2025-03-26")
-        self.assertEqual(replies[1]["result"]["capabilities"], {"tools": {}})
+        self.assertEqual(replies[1]["result"]["capabilities"], {"tools": {}, "resources": {}, "prompts": {}})
         self.assertEqual(replies[1]["result"]["serverInfo"]["name"], "plumbgate")
         tools = {t["name"]: t for t in replies[2]["result"]["tools"]}
-        self.assertEqual(set(tools), {"check_call", "list_pending_approvals", "verify_audit"})
+        self.assertEqual(set(tools), {"check_call", "list_pending_approvals", "verify_audit", "get_reference"})
         for tool in tools.values():
             self.assertIs(tool["inputSchema"]["additionalProperties"], False)
             self.assertIn("required", tool["inputSchema"])

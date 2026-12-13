@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plumbnote.github.io/plumbgate/policy.schema.json",
+  "title": "PlumbGate policy",
+  "description": "A default-deny policy for agent tool calls. Rules are checked in order; the first rule whose action and match fit the call decides. If that rule has params and the call breaks them, the call is denied: it never falls through to a later rule. A call no rule decides gets 'default', which must be 'deny'. PlumbGate also rejects two rules with the same action and the same match (duplicates).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "default", "rules"],
+  "properties": {
+    "name": {"type": "string", "minLength": 1, "description": "Policy name, recorded with every decision"},
+    "default": {"const": "deny", "description": "Default-deny is a hard invariant"},
+    "rules": {"type": "array", "items": {"$ref": "#/$defs/rule"}}
+  },
+  "$defs": {
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action", "decision"],
+      "properties": {
+        "action": {"type": "string", "minLength": 1, "description": "Tool / action name, e.g. refund_order"},
+        "decision": {"enum": ["allow", "request_approval", "deny"], "description": "'request approval' (with a space) is still read as request_approval"},
+        "reason": {"type": "string", "description": "Shown to the agent and the reviewer, and audited"},
+        "match": {
+          "type": "object",
+          "description": "The rule applies only when each named parameter equals this value exactly",
+          "additionalProperties": {"type": ["string", "number", "boolean", "null"]}
+        },
+        "params": {
+          "type": "object",
+          "description": "Parameter schema: a call with an unexpected, missing or out-of-range parameter is denied",
+          "additionalProperties": {"$ref": "#/$defs/param"}
+        }
+      }
+    },
+    "param": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {"enum": ["string", "integer", "number", "boolean"]},
+        "enum": {"type": "array", "minItems": 1, "items": {"type": ["string", "number", "boolean", "null"]}},
+        "min": {"type": "number"},
+        "max": {"type": "number"},
+        "max_length": {"type": "integer", "minimum": 0},
+        "pattern": {"type": "string", "description": "Python regular expression; the whole value must match"},
+        "required": {"type": "boolean", "default": true}
+      }
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "plumbgate",
+  "version": "1.2.0",
+  "description": "PlumbGate for Claude Code: a read-only MCP server (check a tool call against a policy, list held calls, verify the audit log, policy schema and guides) and the PlumbGate skill.",
+  "author": {
+    "name": "Nikolas Stepan / Plumbnote"
+  },
+  "homepage": "https://plumbnote.github.io/plumbgate/",
+  "repository": "https://github.com/plumbnote/plumbgate",
+  "license": "MIT",
+  "keywords": [
+    "mcp",
+    "policy",
+    "approval",
+    "agent-governance"
+  ],
+  "mcpServers": "./mcp.json",
+  "icon": "./assets/icon.png"
+}
