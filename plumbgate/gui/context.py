@@ -23,7 +23,7 @@ from plumbgate.paths import (
 
 
 _THEME_VALUES = ("system", "dark", "light")
-_KNOWN_KEYS = {"theme", "reviewer", "geometry", "splitters", "sync_plumbcenter_theme", "check_updates"}
+_KNOWN_KEYS = {"theme", "reviewer", "geometry", "splitters", "sync_plumbcenter_theme", "check_updates", "guide_shown"}
 _THEME_ALIASES = {"auto": "system", "default": "system"}
 
 
@@ -68,6 +68,7 @@ class GuiContext(QObject):
             "splitters": {},
             "sync_plumbcenter_theme": True,
             "check_updates": True,
+            "guide_shown": False,
         }
         self._extra: dict = {}
         self.settings_warning: str | None = self._load_settings()
@@ -153,6 +154,14 @@ class GuiContext(QObject):
 
     def set_check_updates(self, enabled: bool) -> None:
         self._data["check_updates"] = bool(enabled)
+        self._save_settings()
+
+    def guide_shown(self) -> bool:
+        """Whether the first-run guided tour has been opened once already."""
+        return bool(self._data.get("guide_shown", False))
+
+    def set_guide_shown(self) -> None:
+        self._data["guide_shown"] = True
         self._save_settings()
 
     def splitter_state(self, name: str) -> str:
@@ -321,6 +330,7 @@ class GuiContext(QObject):
         self._data["sync_plumbcenter_theme"] = sync if isinstance(sync, bool) else True
         updates = raw.get("check_updates", True)
         self._data["check_updates"] = updates if isinstance(updates, bool) else True
+        self._data["guide_shown"] = raw.get("guide_shown") is True
         self._extra = {key: value for key, value in raw.items() if key not in _KNOWN_KEYS}
         return None
 
@@ -334,6 +344,7 @@ class GuiContext(QObject):
                 "splitters": dict(self._data.get("splitters", {})),
                 "sync_plumbcenter_theme": self.sync_plumbcenter_theme(),
                 "check_updates": bool(self._data.get("check_updates", True)),
+                "guide_shown": bool(self._data.get("guide_shown", False)),
             }
         )
         path = self._settings_path

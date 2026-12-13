@@ -119,10 +119,11 @@ class ApprovalQueuePage(QWidget):
         self.empty_state = EmptyState(
             "Nothing waiting for review",
             "When an agent calls a tool that your policy marks request_approval, the call waits "
-            "here for a reviewer. Define one in Policy Studio.",
+            "here for a reviewer. Define one in Policy Studio, or send a test call to try it.",
             object_name="queueEmpty",
             icon="inbox",
         )
+        self.empty_state.add_button("Send a test call", "btnSendTestCall", self.send_test_call, primary=True)
         self.empty_state.finish()
         left_layout.addWidget(self.queue_table, 1)
         left_layout.addWidget(self.empty_state, 1)
@@ -376,6 +377,20 @@ class ApprovalQueuePage(QWidget):
         self.params_view.clear()
         self.detail_risk.set_risk("low", [])
         self._update_buttons()
+
+    def send_test_call(self) -> None:
+        """Queue a real request_approval call through the gate, so the review flow can be tried."""
+        from plumbgate.gui.test_call import send_example_call
+
+        try:
+            result = send_example_call(self.ctx)
+        except Exception as exc:  # e.g. the queue or audit file cannot be written
+            self.banner.show_warning(f"Could not send the test call: {exc}")
+            return
+        if self.status_filter.currentText() not in ("Pending", "All"):
+            self.status_filter.setCurrentText("Pending")
+        self.refresh(force=True)
+        self.banner.show_info(result.summary() + " Approve or reject it to see the audit entry.")
 
     def _update_empty(self) -> None:
         empty = self.queue_table.rowCount() == 0

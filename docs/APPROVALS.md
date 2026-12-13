@@ -41,6 +41,13 @@ parameter and the risk hints, type your reviewer name, and choose **Approve**, *
 **Cancel / revoke** (withdraws a pending request or revokes an approval that has not been used).
 Press **?** on that screen for a guided tour.
 
+To try the review flow before any agent is connected, click **Send a test call** on the empty queue
+(or **Send as test call** under the Policy Studio simulator). It sends one real call through the gate:
+a `refund_order` under the Support Refunds template, or the simulator's action under your open
+policy. A held call waits in the queue and every decision is written to the audit log. The call is
+marked `"test_call": true`, and nothing runs when it is approved, because no agent is waiting to
+retry it.
+
 ## Review on the command line
 
 ```sh

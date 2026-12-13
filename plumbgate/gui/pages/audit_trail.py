@@ -157,12 +157,6 @@ class AuditTrailPage(QWidget):
         filters.addWidget(self.btn_export)
         root.addLayout(filters)
 
-        self.providers_strip = QLabel("Providers: none configured (~/.plumbnote/providers.json)")
-        self.providers_strip.setObjectName("providersStrip")
-        self.providers_strip.setProperty("role", "muted")
-        self.providers_strip.setWordWrap(True)
-        self.providers_strip.setToolTip("Read-only provider names and models. Secrets are never shown.")
-        root.addWidget(self.providers_strip)
 
         self.empty_state = EmptyState(
             "No audit events yet",
@@ -208,7 +202,6 @@ class AuditTrailPage(QWidget):
         self.btn_refresh.clicked.connect(lambda: self.refresh(force=True))
         self.btn_export.clicked.connect(self.export_view)
         self.table.itemSelectionChanged.connect(self._show_selected)
-        self.ctx.providers_changed.connect(self._refresh_providers)
 
     def refresh(self, force: bool = False) -> None:
         path = self.ctx.audit_path()
@@ -226,7 +219,6 @@ class AuditTrailPage(QWidget):
             self.banner.show_warning(f"Could not open the audit log: {exc}")
             return
         if not force and self._loaded and mtime == self._mtime:
-            self._refresh_providers()
             return
         self._mtime = mtime
         self._loaded = True
@@ -272,7 +264,6 @@ class AuditTrailPage(QWidget):
         filtered = bool(text) or event != "All" or decision != "All" or self.filter_dates.isChecked()
         self.empty_state.title.setText("No events match these filters" if filtered else "No audit events yet")
         self.empty_state.setVisible(self.table.rowCount() == 0)
-        self._refresh_providers()
 
     def _toggle_dates(self, checked: bool) -> None:
         self.date_from.setVisible(checked)
@@ -312,14 +303,6 @@ class AuditTrailPage(QWidget):
             self.detail.clear()
             return
         self.detail.setPlainText(json.dumps(entry, indent=2, default=str))
-
-    def _refresh_providers(self) -> None:
-        lines = self.ctx.provider_lines()
-        if not lines:
-            self.providers_strip.setText("Providers: none configured (~/.plumbnote/providers.json)")
-            return
-        self.providers_strip.setText("Providers: " + "  |  ".join(lines))
-
 
 def _short_ts(value: str) -> str:
     """Show a UTC audit timestamp in local time, matching the local-day date filter."""

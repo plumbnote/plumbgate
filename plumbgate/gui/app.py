@@ -58,6 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     window.show()
     # "System" follows the OS live when it switches between dark and light.
     watch_system_theme(app, lambda: ctx.theme_preference() == "system" and ctx.set_theme_preference("system"))
+    window.open_guide_on_first_run()  # once per data directory, the same tour as F1 / ?
     window.start_update_check()  # background thread; off in Settings or with PLUMBGATE_NO_UPDATE_CHECK
     app._plumbgate_window = window  # type: ignore[attr-defined]
     if existing is None:
